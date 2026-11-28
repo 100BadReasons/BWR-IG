@@ -14,7 +14,8 @@ Run from the Brand DNA folder (that's where the skills are).
 
 | What | Where |
 |---|---|
-| Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `Reports/`, `Approvals/` |
+| Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `Reports/`, `Approvals/`, `Queue/` |
+| Instagram tools | `~/Code/BWR-IG/ig.sh` (`pull`, `queue`, `limit`, `whoami`). The token lives in `~/Code/BWR-IG/.env`: never open or print it. |
 | Batches | `Instagram/Posts/<YYYY-MM-DD>/<NN Post name>/`, each with its README (posting order, HOLD column) |
 | Reviews | `Instagram/Reviews/<YYYY-MM-DD>/` (`consolidated.md` ends with PASS / FIX / CUT per post) |
 | Source photos | `../IG/Salvage/` and each post's `originals/` (never posted: GPS) |
@@ -51,10 +52,50 @@ Read `../IG/Manager/brand_context.md` and `holds.md` at the start of every run.
 
 Writing into a batch folder that already has slides replaces them: confirm with the owner first.
 
+### `queue <post>`
+
+Put a ready post (Brand QA PASS, caption written, no open hold) in the publish queue. Write
+`../IG/Manager/Queue/<post-id>/item.json`. Use the post id `<batch date>-<NN>-<slug>`, e.g.
+`2026-11-13-01-charmd`.
+
+```json
+{
+  "format": "CAROUSEL",
+  "files": ["<absolute path to each graded slide, cover first>"],
+  "caption": "<caption.txt, exactly>",
+  "publish_at": "2026-12-02T19:00:00-05:00",
+  "review": "Instagram/Reviews/<date>",
+  "collaborators": [],
+  "alt_text": "<plain description, optional>",
+  "thumb_offset_ms": 0
+}
+```
+
+- `format`: `IMAGE` (one JPEG), `CAROUSEL` (2-10 JPEGs) or `REELS` (one .mp4/.mov). `thumb_offset_ms` is for
+  Reels only: the cover frame, in milliseconds.
+- `publish_at` needs a time zone. The owner is in New York.
+- `collaborators`: handles without @, only once the hold covering them is answered.
+- Never list a file from `originals/`.
+
+Then run `~/Code/BWR-IG/ig.sh queue check` and fix anything it lists.
+
+Queuing doesn't post anything. The owner approves each post by typing `~/Code/BWR-IG/ig.sh approve <post-id>`
+in Terminal, which shows the files and caption and asks them to type the id. You can't approve: the
+command refuses inside Claude, and **you never write, copy or edit an `approval.json`.** Once approved,
+the scheduler on the Mac posts it at `publish_at`.
+
+If anything about an approved post changes (a slide, the caption, the time), its approval stops counting.
+It won't post until the owner approves it again. Say so in the brief.
+
 ### `posted <post>`
 
-The owner posted something. Add a row to `posted.md` (date, post, format, folder, the caption as posted,
-the link if given). Mark it posted in the batch README and in `calendar.md`. Never guess the date: ask.
+The publisher logs its own posts: it writes `Queue/<id>/result.json` (status, link or error) and adds the
+row to `posted.md`. On `weekly`, read every `result.json`:
+- `published`: mark it posted in the batch README and `calendar.md`.
+- `failed`: put its error at the top of the brief. Don't re-queue it yourself; the owner decides.
+
+When the owner posts something by hand and tells you, add the `posted.md` row yourself (date, post, format,
+folder, the caption as posted, the link). Never guess the date: ask.
 
 ### `holds`
 
@@ -69,8 +110,10 @@ a phone.
 
 1. **Holds that need an answer.** One line each: the question, a default you'd suggest, what it unblocks.
 2. **Ready to post.** One block per post: name, format, slide filenames in order, the caption exactly as
-   it would be pasted, the review verdict and its review folder, the suggested day.
-   The owner approves by replying "approve <post>" or edits the caption.
+   it would be posted, the review verdict and its review folder, the time. Queue each one (`queue <post>`)
+   before writing the brief, and end each block with the line the owner pastes into Terminal to approve it:
+   `~/Code/BWR-IG/ig.sh approve <post-id>`.
+   To change a caption or time, the owner tells you. You update `item.json`, and they approve again.
 3. **Needs a decision.** Second FIXes, reviewer disagreements, anything a rule can't settle.
 4. **Last week.** Three lines from the report: posts shipped against the floor, the best post by
    saves + shares, sessions and orders from Instagram.
@@ -79,9 +122,9 @@ Never include a post with an open hold or without a PASS. Say what was left out 
 
 ## Rules
 
-- Nothing on the live account: no publishing, scheduling, archiving, deleting, editing the bio or
-  highlights. If an API is connected later, the owner's "approve <post>" in this session is the only
-  thing that allows a publish call, for that exact post.
+- Nothing on the live account by you: no publishing, archiving, deleting, editing the bio or highlights.
+  Posts go up only through the queue, after the owner's own `ig.sh approve` in Terminal. Don't run
+  `ig.sh publish-due` (only `--dry-run`, to show what's due). The scheduler runs it.
 - Don't run `bwr-visual-review`'s full site or account audit (the 2026-09-27 audit stands); review batches.
 - Brand DNA wins over `brand_context.md`. If they disagree, fix the summary and say so.
 - 3D renders: hand the request to `bwr-motion` (its own sign-offs apply), and put the final cut through

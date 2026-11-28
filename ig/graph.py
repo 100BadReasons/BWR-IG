@@ -1,0 +1,171 @@
+"""Instagram Graph API calls: read-only insights, and the publishing primitives.
+
+Publishing functions here do the API steps only. Whether a post is allowed to go up is decided in
+queue.py (human approval + fingerprint), never here.
+"""
+import os
+import time
+
+from .http import ApiError, Http
+
+GRAPH = "https://graph.facebook.com"
+
+# Metrics tried per media type. Unsupported ones are dropped one by one, not fatal.
+MEDIA_METRICS = {
+    "FEED": ["reach", "views", "likes", "comments", "saved", "shares", "total_interactions",
+             "profile_visits", "follows"],
+    "REELS": ["reach", "views", "likes", "comments", "saved", "shares", "total_interactions",
+              "ig_reels_avg_watch_time"],
+    "STORY": ["reach", "views", "replies", "shares", "total_interactions", "follows", "profile_visits"],
+}
+
+
+class Graph:
+    def __init__(self, config, http=None, sleep=time.sleep):
+        self.cfg = config
+        self.http = http or Http(secrets=config.secrets())
+        self.sleep = sleep
+
+    # -- plumbing -----------------------------------------------------------------------------
+    def _url(self, path):
+        return f"{GRAPH}/{self.cfg.graph_version}/{path.lstrip('/')}"
+
+    def get(self, path, **params):
+        params["access_token"] = self.cfg.token
+        return self.http.request("GET", self._url(path), params=params)
+
+    def post(self, path, **data):
+        data["access_token"] = self.cfg.token
+        return self.http.request("POST", self._url(path), data=data)
+
+    def paged(self, path, limit_pages=20, **params):
+        page = self.get(path, **params)
+        pages = 0
+        while True:
+            yield from page.get("data", [])
+            nxt = page.get("paging", {}).get("next")
+            pages += 1
+            if not nxt or pages >= limit_pages:
+                return
+            # `next` already carries the token; fetch it as-is
+            page = self.http.request("GET", nxt)
+
+    # -- read ---------------------------------------------------------------------------------
+    def account(self):
+        return self.get(self.cfg.ig_user_id, fields="id,username,followers_count,follows_count,media_count")
+
+    def media_between(self, since, until):
+        """Media posted between two unix timestamps, newest first."""
+        fields = "id,caption,media_type,media_product_type,permalink,timestamp"
+        return list(self.paged(f"{self.cfg.ig_user_id}/media", fields=fields, since=since, until=until, limit=50))
+
+    def media_insights(self, media):
+        product = media.get("media_product_type") or "FEED"
+        wanted = list(MEDIA_METRICS.get(product, MEDIA_METRICS["FEED"]))
+        result, unsupported = {}, []
+        while wanted:
+            try:
+                data = self.get(f"{media['id']}/insights", metric=",".join(wanted))
+            except ApiError as e:
+                if e.code == 100 and len(wanted) > 1:
+                    # one metric isn't valid for this media; find it by trying them singly
+                    for m in wanted:
+                        try:
+                            one = self.get(f"{media['id']}/insights", metric=m)
+                            result.update(_values(one))
+                        except ApiError:
+                            unsupported.append(m)
+                    return result, unsupported
+                if e.code == 100:
+                    unsupported.extend(wanted)
+                    return result, unsupported
+                raise
+            result.update(_values(data))
+            return result, unsupported
+        return result, unsupported
+
+    def account_insights(self, since, until):
+        out, errors = {}, {}
+        for metric in ("reach", "profile_views", "website_clicks", "follows_and_unfollows",
+                       "accounts_engaged", "total_interactions"):
+            try:
+                data = self.get(f"{self.cfg.ig_user_id}/insights", metric=metric, period="day",
+                                metric_type="total_value", since=since, until=until)
+                out.update(_values(data))
+            except ApiError as e:
+                errors[metric] = str(e)
+        return out, errors
+
+    def publishing_limit(self):
+        data = self.get(f"{self.cfg.ig_user_id}/content_publishing_limit", fields="quota_usage,config")
+        rows = data.get("data") or [{}]
+        return rows[0]
+
+    # -- publish primitives -------------------------------------------------------------------
+    def image_container(self, image_url, caption=None, carousel_item=False, alt_text=None):
+        data = {"image_url": image_url}
+        if carousel_item:
+            data["is_carousel_item"] = "true"
+        elif caption is not None:
+            data["caption"] = caption
+        if alt_text:
+            data["alt_text"] = alt_text
+        return self.post(f"{self.cfg.ig_user_id}/media", **data)["id"]
+
+    def carousel_container(self, children, caption, collaborators=None):
+        data = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
+        if collaborators:
+            data["collaborators"] = ",".join(collaborators)
+        return self.post(f"{self.cfg.ig_user_id}/media", **data)["id"]
+
+    def reel_container_resumable(self, caption, share_to_feed=True, thumb_offset_ms=None, collaborators=None):
+        data = {"media_type": "REELS", "upload_type": "resumable", "caption": caption,
+                "share_to_feed": "true" if share_to_feed else "false"}
+        if thumb_offset_ms is not None:
+            data["thumb_offset"] = str(int(thumb_offset_ms))
+        if collaborators:
+            data["collaborators"] = ",".join(collaborators)
+        res = self.post(f"{self.cfg.ig_user_id}/media", **data)
+        return res["id"], res["uri"]
+
+    def upload_video(self, upload_uri, path):
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            body = f.read()
+        headers = {"Authorization": f"OAuth {self.cfg.token}", "offset": "0", "file_size": str(size)}
+        res = self.http.request("POST", upload_uri, raw_body=body, headers=headers)
+        if not res.get("success", True):
+            raise ApiError(f"Video upload was not accepted: {res}")
+        return res
+
+    def wait_until_ready(self, container_id, timeout_s=600, every_s=5):
+        waited = 0
+        while True:
+            status = self.get(container_id, fields="status_code,status").get("status_code")
+            if status in ("FINISHED", "PUBLISHED"):
+                return status
+            if status in ("ERROR", "EXPIRED"):
+                detail = self.get(container_id, fields="status").get("status")
+                raise ApiError(f"Container {container_id} is {status}: {detail}")
+            if waited >= timeout_s:
+                raise ApiError(f"Container {container_id} still {status} after {timeout_s}s")
+            self.sleep(every_s)
+            waited += every_s
+
+    def publish_container(self, container_id):
+        return self.post(f"{self.cfg.ig_user_id}/media_publish", creation_id=container_id)["id"]
+
+    def permalink(self, media_id):
+        return self.get(media_id, fields="permalink,timestamp")
+
+
+def _values(payload):
+    out = {}
+    for row in payload.get("data", []):
+        name = row.get("name")
+        if "total_value" in row:
+            out[name] = row["total_value"].get("value")
+        elif row.get("values"):
+            vals = [v.get("value") for v in row["values"]]
+            out[name] = vals[0] if len(vals) == 1 else vals
+    return out
