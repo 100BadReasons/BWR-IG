@@ -59,6 +59,18 @@ class Graph:
         fields = "id,caption,media_type,media_product_type,permalink,timestamp"
         return list(self.paged(f"{self.cfg.ig_user_id}/media", fields=fields, since=since, until=until, limit=50))
 
+    def recent_media(self, limit=60):
+        """The newest posts on the grid, newest first, with the links to their images."""
+        fields = ("id,caption,media_type,media_product_type,permalink,timestamp,media_url,thumbnail_url,"
+                  "like_count,comments_count")
+        out = []
+        for m in self.paged(f"{self.cfg.ig_user_id}/media", fields=fields, limit=min(limit, 50),
+                            limit_pages=max(1, -(-limit // 50))):
+            out.append(m)
+            if len(out) >= limit:
+                break
+        return out
+
     def media_insights(self, media):
         product = media.get("media_product_type") or "FEED"
         wanted = list(MEDIA_METRICS.get(product, MEDIA_METRICS["FEED"]))

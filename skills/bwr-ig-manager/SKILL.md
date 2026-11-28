@@ -15,7 +15,7 @@ Run from the Brand DNA folder (that's where the skills are).
 | What | Where |
 |---|---|
 | Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `Reports/`, `Approvals/`, `Queue/` |
-| Instagram tools | `~/Code/BWR-IG/ig.sh` (`pull`, `stories`, `queue`, `limit`, `whoami`, `dashboard`). The token lives in `~/Code/BWR-IG/.env`: never open or print it. |
+| Instagram tools | `~/Code/BWR-IG/ig.sh` (`pull`, `stories`, `grid`, `queue`, `limit`, `whoami`, `dashboard`). The token lives in `~/Code/BWR-IG/.env`: never open or print it. |
 | Batches | `Instagram/Posts/<YYYY-MM-DD>/<NN Post name>/`, each with its README (posting order, HOLD column) |
 | Reviews | `Instagram/Reviews/<YYYY-MM-DD>/` (`consolidated.md` ends with PASS / FIX / CUT per post) |
 | Source photos | `../IG/Salvage/` and each post's `originals/` (never posted: GPS) |
@@ -46,7 +46,8 @@ The owner's private page: last week's numbers, posts, stories, audience, Instagr
 the queue with slide previews, what's built but not queued, and open holds. It lives at
 https://claude.ai/artifact/Hqzw8BFvB8RywQCQ4duvtZ. It's a claude.ai artifact, so it only changes when you republish it.
 
-1. Run `~/Code/BWR-IG/ig.sh dashboard --out "$PWD/Instagram/Dashboard/index.html"`. It reads local files
+1. Run `~/Code/BWR-IG/ig.sh grid` (saves the newest live posts and their covers for the profile view; read-only),
+   then `~/Code/BWR-IG/ig.sh dashboard --out "$PWD/Instagram/Dashboard/index.html"`. It reads local files
    only (the raw reports, stories, `shopify.json`, the queue, `holds.md`, `posted.md` and the batch
    folders in `Instagram/Posts/`), makes no API calls, and prints what it found.
 2. Read the artifact at that link (Artifact tool, `action: "read"`), then publish

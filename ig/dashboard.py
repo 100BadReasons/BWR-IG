@@ -7,6 +7,7 @@ numbers and previews; approving still happens in Terminal.
 Inputs (all optional; a missing one becomes an empty state on the page):
   IG/Manager/Reports/raw/<week>.json      from `ig.sh pull`
   IG/Manager/Reports/raw/stories/*.json   from `ig.sh stories`
+  IG/Manager/Reports/raw/grid/            from `ig.sh grid`: the live posts, for the profile view
   IG/Manager/Reports/raw/shopify.json     written by the analytics agent from the Shopify connector
   IG/Manager/Queue/<post-id>/             the publish queue
   IG/Manager/holds.md, posted.md
@@ -179,6 +180,21 @@ def load_stories(stories_dir, limit=30):
     return rows[:limit]
 
 
+def load_grid(grid_dir, px=360):
+    data = _read_json(Path(grid_dir) / "grid.json") or {}
+    rows = []
+    for m in data.get("media") or []:
+        image = Path(grid_dir) / m["image"] if m.get("image") else None
+        rows.append({
+            "id": m.get("id"), "timestamp": m.get("timestamp"), "permalink": m.get("permalink"),
+            "type": "REELS" if m.get("media_product_type") == "REELS" else m.get("media_type"),
+            "likes": m.get("like_count"), "comments": m.get("comments_count"),
+            "caption": m.get("caption") or "",
+            "image": preview_data_uri(image, px=px) if image else None,
+        })
+    return {"pulled_at": data.get("pulled_at"), "media": rows}
+
+
 # -- queue, holds, built posts ---------------------------------------------------------------------
 def load_holds(path):
     text = Path(path).read_text() if Path(path).exists() else ""
@@ -301,6 +317,7 @@ def build_data(manager_dir, posts_dir, now=None):
         "demographics": (latest or {}).get("demographics", {}),
         "posts": collect_posts(weeks),
         "stories": load_stories(raw / "stories"),
+        "grid": load_grid(raw / "grid"),
         "store": _read_json(raw / "shopify.json"),
         "queue": queue_rows,
         "built": load_built_posts(posts_dir, holds, skip),

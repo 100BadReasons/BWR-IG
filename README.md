@@ -74,6 +74,7 @@ print the token.
 | `./ig.sh approve <post-id>` | **You, in Terminal.** Shows the files and caption; type the id to approve |
 | `./ig.sh revoke <post-id>` | Withdraws an approval |
 | `./ig.sh stories [--min-interval 3600]` | Saves the numbers of stories that are up now into `IG/Manager/Reports/raw/stories/` (the scheduler runs it hourly) |
+| `./ig.sh grid [--limit 60]` | Saves the newest live posts and a copy of each cover image into `IG/Manager/Reports/raw/grid/`, for the dashboard's profile view |
 | `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
 | `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |
