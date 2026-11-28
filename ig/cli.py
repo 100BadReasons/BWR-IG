@@ -1,6 +1,6 @@
 """`./ig.sh <command>`: the BWR Instagram tools.
 
-Read-only:   whoami, pull, limit, queue list, queue check
+Read-only:   whoami, pull, stories, limit, queue list, queue check, dashboard
 Kendall only (needs a real terminal): approve, revoke
 Publisher:   publish-due (run by the scheduler; posts only approved, unchanged, due items)
 """
@@ -8,6 +8,7 @@ import argparse
 import datetime as dt
 import json
 import sys
+from pathlib import Path
 
 from . import insights, queue
 from .config import Config
@@ -36,6 +37,25 @@ def cmd_pull(cfg, args):
     print(f"{report['week']}: {len(report['media'])} posts, {len(report['errors'])} errors -> {path}")
     for e in report["errors"]:
         print(f"  ! {e['what']}: {e['error']}")
+
+
+def cmd_stories(cfg, args):
+    saved = insights.capture_stories(Graph(cfg), cfg.manager_dir, min_interval_s=args.min_interval)
+    if saved is None:
+        print("Stories: captured recently, skipped.")
+    else:
+        print(f"Stories: saved {saved} live stor{'y' if saved == 1 else 'ies'}.")
+
+
+def cmd_dashboard(cfg, args):
+    from . import dashboard
+
+    out = Path(args.out).expanduser() if args.out else cfg.manager_dir / "Dashboard" / "index.html"
+    posts = Path(args.posts).expanduser() if args.posts else cfg.posts_dir
+    path, data = dashboard.write(cfg.manager_dir, posts, out)
+    size = path.stat().st_size / 1e6
+    print(f"Dashboard: {len(data['weeks'])} weeks, {len(data['posts'])} posts, {len(data['queue'])} queued, "
+          f"{len(data['built'])} built -> {path} ({size:.1f} MB)")
 
 
 def cmd_limit(cfg, args):
@@ -94,6 +114,12 @@ def main(argv=None):
     sub.add_parser("whoami", help="check the token: account name and follower count")
     pull = sub.add_parser("pull", help="pull a week's insights into IG/Manager/Reports/raw/")
     pull.add_argument("--week", help="ISO week like 2026-W48 (default: last week)")
+    st = sub.add_parser("stories", help="save the numbers of stories that are up now (they vanish after 24 h)")
+    st.add_argument("--min-interval", type=int, default=0, metavar="SECONDS",
+                    help="skip if the last capture is more recent than this")
+    db = sub.add_parser("dashboard", help="build the dashboard page from local files (no API calls)")
+    db.add_argument("--out", help="where to write the page (default: IG/Manager/Dashboard/index.html)")
+    db.add_argument("--posts", help="the Brand DNA Instagram/Posts folder (default: next to IG/Manager)")
     sub.add_parser("limit", help="publishing quota used in the last 24 h")
     q = sub.add_parser("queue", help="list the publish queue")
     q.add_argument("action", nargs="?", choices=["list", "check"], default="list")
@@ -105,7 +131,8 @@ def main(argv=None):
     pd.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
     cfg = Config()
-    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "limit": cmd_limit, "queue": cmd_queue,
+    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "dashboard": cmd_dashboard,
+               "limit": cmd_limit, "queue": cmd_queue,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]
     try:
         handler(cfg, args)

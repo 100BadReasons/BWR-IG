@@ -321,3 +321,102 @@ class ShopifyHostTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DashboardTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.mgr = self.tmp / "IG" / "Manager"
+        (self.mgr / "Reports" / "raw").mkdir(parents=True)
+        (self.mgr / "holds.md").write_text(
+            "# Holds\n\n## Open\n\n| # | Question | Blocks | Raised |\n|---|---|---|---|\n"
+            "| H1 | **Model release.** OK to post? | 1 Charm'd, 2 Bone ring, 9 you & who | 2026-10-12 |\n"
+            "| H2 | **The store.** OK? | same as H1 | 2026-10-12 |\n"
+            "| H5 | **Stamp.** Gold-plated? | 6 Molten | 2026-10-12 |\n\n## Answered\n\n| # | Q | A | D |\n")
+        self.posts = self.tmp / "Posts"
+        for name, n in (("01 Charmd", 2), ("06 Molten", 1), ("09 You and who", 1)):
+            d = self.posts / "2026-11-13" / name
+            (d / "originals").mkdir(parents=True)
+            for i in range(n):
+                (d / f"0{i + 1}_x.jpg").write_bytes(b"not really a jpeg")
+            (d / "originals" / "01_IMG.jpg").write_bytes(b"gps!")
+            (d / "caption.txt").write_text(f"{name}. </script><b>x</b>")
+
+    def test_holds_match_posts(self):
+        from ig import dashboard
+        holds = dashboard.load_holds(self.mgr / "holds.md")
+        self.assertEqual([h["id"] for h in holds], ["H1", "H2", "H5"])
+        self.assertEqual(dashboard.holds_for(dashboard._key("01 Charmd"), holds), ["H1", "H2"])
+        self.assertEqual(dashboard.holds_for(dashboard._key("09 You and who"), holds), ["H1", "H2"])
+        self.assertEqual(dashboard.holds_for(dashboard._key("06 Molten"), holds), ["H5"])
+
+    def test_build_reads_reports_skips_originals_and_escapes(self):
+        from ig import dashboard
+        raw = self.mgr / "Reports" / "raw"
+        for w, followers, reach in ((47, 920, 800), (48, 932, 1065)):
+            (raw / f"2026-W{w}.json").write_text(json.dumps({
+                "week": f"2026-W{w}", "since": "2026-11-23T00:00:00+00:00", "until": "2026-11-30T00:00:00+00:00",
+                "pulled_at": f"2026-11-{20 + w - 47}T00:00:00+00:00",
+                "account": {"username": "badwithoutreason", "followers_count": followers, "media_count": 46},
+                "account_insights": {"reach": reach, "views": [10, 20],
+                                     "follows_and_unfollows_split": {"FOLLOWER": 9, "NON_FOLLOWER": 3}},
+                "media": [{"id": "m1", "timestamp": "2026-11-24T23:00:00+0000", "media_product_type": "REELS",
+                           "caption_first_line": "Grip.", "metrics": {"reach": reach, "saved": 5,
+                                                                      "ig_reels_avg_watch_time": 4200}}],
+                "errors": []}))
+        seen = []
+        orig = dashboard.preview_data_uri
+        dashboard.preview_data_uri = lambda p, px=540: seen.append(Path(p)) or orig(p, px)
+        try:
+            data = dashboard.build_data(self.mgr, self.posts)
+        finally:
+            dashboard.preview_data_uri = orig
+        self.assertFalse(any("originals" in p.parts for p in seen))
+        self.assertEqual([w["followers"] for w in data["weeks"]], [920, 932])
+        self.assertEqual(data["weeks"][-1]["views"], 30)
+        self.assertEqual((data["weeks"][-1]["follows"], data["weeks"][-1]["unfollows"]), (9, 3))
+        self.assertEqual(len(data["posts"]), 1)  # same post in two pulls: the later pull wins
+        self.assertEqual((data["posts"][0]["reach"], data["posts"][0]["avg_watch_s"]), (1065, 4.2))
+        self.assertEqual([b["name"] for b in data["built"]], ["Charmd", "Molten", "You and who"])
+        self.assertEqual(data["built"][0]["format"], "CAROUSEL")
+        html = dashboard.render(data)
+        self.assertNotIn("</script><b>", html)
+        self.assertNotIn("/*__DATA__*/", html)
+
+    def test_refuses_originals(self):
+        from ig import dashboard
+        p = self.posts / "2026-11-13" / "01 Charmd" / "originals" / "01_IMG.jpg"
+        self.assertIsNone(dashboard.preview_data_uri(p))
+
+    def test_queued_post_leaves_up_next(self):
+        from ig import dashboard
+        folder = self.posts / "2026-11-13" / "06 Molten"
+        q = self.mgr / "Queue" / "2026-11-13-06-molten"
+        q.mkdir(parents=True)
+        (q / "item.json").write_text(json.dumps({"format": "IMAGE", "files": [str(folder / "01_x.jpg")],
+                                                 "caption": "Molten.", "publish_at": "2026-12-02T19:00:00-05:00",
+                                                 "review": "Instagram/Reviews/2026-11-28"}))
+        data = dashboard.build_data(self.mgr, self.posts)
+        self.assertEqual(data["queue"][0]["state"], "waiting for approval")
+        self.assertNotIn("Molten", [b["name"] for b in data["built"]])
+
+
+class StoriesTest(unittest.TestCase):
+    def test_capture_and_throttle(self):
+        rules = [
+            (lambda m, u, d: "/1784/stories" in u, (200, {"data": [{"id": "s1", "timestamp": "2026-11-28T10:00:00+0000"}]})),
+            (lambda m, u, d: "/s1/insights" in u and "navigation" in u, (200, {"data": [{"name": "navigation",
+                "total_value": {"value": 50, "breakdowns": [{"dimension_keys": ["story_navigation_action_type"],
+                    "results": [{"dimension_values": ["tap_forward"], "value": 40},
+                                {"dimension_values": ["tap_exit"], "value": 10}]}]}}]})),
+            (lambda m, u, d: "/s1/insights" in u, (200, {"data": [{"name": "reach", "values": [{"value": 77}]}]})),
+        ]
+        tmp = Path(tempfile.mkdtemp())
+        g = Graph(cfg(tmp), http=FakeHttp(rules))
+        now = dt.datetime(2026, 11, 28, 12, tzinfo=dt.timezone.utc)
+        self.assertEqual(insights.capture_stories(g, tmp, min_interval_s=3600, now=now), 1)
+        saved = json.loads((tmp / "Reports/raw/stories/s1.json").read_text())
+        self.assertEqual(saved["metrics"]["reach"], 77)
+        self.assertEqual(saved["navigation"], {"tap_forward": 40, "tap_exit": 10})
+        later = now + dt.timedelta(minutes=10)
+        self.assertIsNone(insights.capture_stories(g, tmp, min_interval_s=3600, now=later))

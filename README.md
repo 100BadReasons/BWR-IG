@@ -73,6 +73,8 @@ print the token.
 | `./ig.sh queue` / `queue check` | Lists the publish queue and each post's state, or what's wrong with it |
 | `./ig.sh approve <post-id>` | **You, in Terminal.** Shows the files and caption; type the id to approve |
 | `./ig.sh revoke <post-id>` | Withdraws an approval |
+| `./ig.sh stories [--min-interval 3600]` | Saves the numbers of stories that are up now into `IG/Manager/Reports/raw/stories/` (the scheduler runs it hourly) |
+| `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
 | `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |
 
@@ -125,6 +127,25 @@ So no Claude session can write an approval file by hand, add a deny rule in Clau
 ```json
 { "permissions": { "deny": ["Write(**/Queue/*/approval.json)", "Edit(**/Queue/*/approval.json)"] } }
 ```
+
+## Dashboard
+
+A private claude.ai page you can open on your phone (https://claude.ai/artifact/Hqzw8BFvB8RywQCQ4duvtZ): last week's reach, views, accounts engaged,
+profile visits, website taps and net follows; every pulled post with saves, shares, save and share
+rates and Reel watch time; stories; follower age, gender and city; Instagram traffic and orders on the
+store; the queue with swipeable slide previews and the approve line to copy; what's built but not
+queued, with the holds blocking each post; and the open holds.
+
+- `ig.sh dashboard` writes one self-contained HTML file (default `IG/Manager/Dashboard/index.html`).
+  It reads the raw reports, `Reports/raw/stories/`, `Reports/raw/shopify.json` (saved by the
+  analytics agent), the queue, `holds.md`, `posted.md` and `Brand DNA/Instagram/Posts/`.
+- Slide previews are shrunk with Pillow if it's installed, otherwise macOS `sips`. Files in an
+  `originals/` folder are never read.
+- `/bwr-ig-manager weekly` (and `/bwr-ig-manager dashboard`) rebuilds it and republishes it to the same
+  link. The page only shows; approving stays in Terminal.
+
+After pulling this change, run `./scheduler/install-scheduler.sh` once so the scheduler also saves
+story numbers.
 
 ## Not built yet
 

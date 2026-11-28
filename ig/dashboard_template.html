@@ -1,0 +1,599 @@
+<title>BWR Instagram</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: one narrow column like a phone feed; numbers up top, posts as swipeable proofs below. Dark first. */
+:root {
+  --black: #000000;
+  --ink: #0d0f10;          /* raised surface, black biased toward slate */
+  --line: #262b2e;
+  --bone: #D8CEC2;
+  --bone-dim: #9c958c;
+  --slate: #53656F;
+  --oxblood: #8A3137;
+  --red: #962831;          /* Logo Red: the one accent */
+  --red-text: #d0545c;     /* Logo Red lifted for small text on black */
+  --bg: var(--black); --surface: var(--ink); --fg: var(--bone); --muted: var(--bone-dim);
+  --rule: var(--line); --accent: var(--red); --accent-text: var(--red-text); --bar: var(--slate);
+  --font: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) {
+  --bg: #D8CEC2; --surface: #cfc4b7; --fg: #000000; --muted: #4a4643; --rule: #b3a99d;
+  --accent: #962831; --accent-text: #8A3137; --bar: #53656F; color-scheme: light } }
+:root[data-theme="light"] {
+  --bg: #D8CEC2; --surface: #cfc4b7; --fg: #000000; --muted: #4a4643; --rule: #b3a99d;
+  --accent: #962831; --accent-text: #8A3137; --bar: #53656F; color-scheme: light }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 300 15px/1.45 var(--font); margin: 0;
+  -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 20px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; }
+h1, h2, h3 { font-family: var(--font); font-weight: 700; font-style: oblique; margin: 0; text-wrap: balance; }
+h2 { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--fg); }
+h2 .n { color: var(--muted); font-weight: 400; font-style: normal; letter-spacing: .04em; margin-left: 8px; }
+.sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
+.sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  border-top: 1px solid var(--rule); padding-top: 12px; }
+.note { color: var(--muted); font-size: 13px; margin: 0; max-width: 62ch; }
+.num { font-variant-numeric: tabular-nums; }
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+a { color: inherit; text-decoration-color: var(--accent); text-underline-offset: 3px; }
+a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* header */
+.top { display: grid; gap: 18px; }
+.logo { width: 168px; aspect-ratio: 480 / 179; max-width: 50%; background: var(--fg);
+  -webkit-mask: url(__LOGO_URI__) no-repeat left / contain; mask: url(__LOGO_URI__) no-repeat left / contain; }
+.top-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+.handle { font-weight: 700; font-style: oblique; font-size: clamp(26px, 6vw, 44px); letter-spacing: -.02em; line-height: 1; }
+.stamp { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+.followers { display: flex; gap: 22px; flex-wrap: wrap; }
+.followers div { display: grid; }
+.followers b { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.followers span { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -2px; padding: 2px; }
+.nav a { flex: none; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; text-decoration: none;
+  border: 1px solid var(--rule); padding: 7px 11px; color: var(--muted); }
+.nav a:hover { color: var(--fg); border-color: var(--fg); }
+
+/* KPI strip */
+.kpis + .charts { margin-top: 8px; }
+.kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--rule); }
+@media (min-width: 720px) { .kpis.six { grid-template-columns: repeat(6, minmax(0, 1fr)); } .kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.kpi { padding: 14px 14px 16px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule);
+  margin: 0 -1px -1px 0; display: grid; gap: 4px; min-width: 0; }
+.kpi .label { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.kpi .value { font-size: 30px; font-weight: 700; line-height: 1.05; letter-spacing: -.01em; }
+.kpi .delta { font-size: 12px; color: var(--muted); }
+.kpi .delta.up { color: var(--fg); }
+.kpi .delta.down { color: var(--accent-text); }
+
+/* charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 24px; }
+.chart { display: grid; gap: 8px; min-width: 0; position: relative; }
+.chart h3 { font-size: 14px; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .axis { fill: var(--muted); font-size: 12px; font-family: var(--font); }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .bar { fill: var(--bar); }
+.chart .bar.last { fill: var(--accent); }
+.chart .hit { fill: transparent; cursor: default; }
+.chart .hit:hover + .bar, .chart .bar.hover { fill: var(--fg); }
+.tip { position: absolute; pointer-events: none; background: var(--fg); color: var(--bg); font-size: 12px;
+  padding: 5px 8px; white-space: nowrap; transform: translate(-50%, -100%); font-weight: 700; }
+.hbars { display: grid; gap: 7px; }
+.hbar { display: grid; grid-template-columns: minmax(70px, 34%) 1fr 48px; gap: 10px; align-items: center; font-size: 13px; }
+.hbar .track { height: 8px; background: var(--surface); }
+.hbar .fill { height: 100%; background: var(--bar); }
+.hbar .v { text-align: right; color: var(--muted); }
+
+/* tables */
+.tbl-wrap { overflow-x: auto; border-top: 1px solid var(--rule); }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 9px 10px 9px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--rule); }
+th { font-size: 10.5px; font-weight: 400; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+td.cap { white-space: normal; min-width: 180px; max-width: 320px; }
+tr.best td.r { color: var(--accent-text); font-weight: 700; }
+
+/* empty states */
+.empty { border: 1px dashed var(--rule); padding: 18px; display: grid; gap: 6px; }
+.empty b { font-weight: 700; font-style: oblique; }
+.empty p { margin: 0; color: var(--muted); font-size: 13px; }
+
+/* post proofs */
+.proofs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 28px 20px; }
+.proof { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.slides { position: relative; aspect-ratio: 4 / 5; max-width: 100%; background: var(--surface); overflow: hidden; }
+.track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.track::-webkit-scrollbar { display: none; }
+.track img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; display: block; }
+.noimg { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 12px; text-align: center; padding: 20px; }
+.count { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.6); color: #D8CEC2; font-size: 11px;
+  padding: 3px 7px; letter-spacing: .06em; }
+.dots { display: flex; justify-content: center; gap: 5px; min-height: 6px; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--rule); }
+.dots i.on { background: var(--accent); }
+.proof-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.proof-head h3 { font-size: 17px; }
+.meta { color: var(--muted); font-size: 12px; letter-spacing: .04em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.chip { white-space: nowrap; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 7px; border: 1px solid var(--rule); color: var(--muted); }
+.chip.wait { border-color: var(--fg); color: var(--fg); }
+.chip.go { background: var(--slate); border-color: var(--slate); color: #D8CEC2; }
+.chip.hot { background: var(--accent); border-color: var(--accent); color: #D8CEC2; }
+.chip.bad { border-color: var(--accent); color: var(--accent-text); }
+.chip.hold { border-color: var(--oxblood); color: var(--accent-text); }
+.caption { white-space: pre-wrap; font-size: 14px; margin: 0; overflow-wrap: anywhere; }
+.caption:empty::before { content: "No caption yet"; color: var(--muted); font-style: oblique; }
+.cmd { display: flex; align-items: stretch; border: 1px solid var(--rule); min-width: 0; }
+.cmd code { flex: 1; padding: 8px 10px; overflow-x: auto; white-space: nowrap; min-width: 0; }
+.cmd button { font: 700 11px var(--font); letter-spacing: .1em; text-transform: uppercase; background: var(--fg); color: var(--bg);
+  border: 0; padding: 0 12px; cursor: pointer; }
+.problems { margin: 0; padding-left: 18px; color: var(--accent-text); font-size: 13px; }
+
+/* holds */
+.holds { display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.hold { display: grid; grid-template-columns: 44px 1fr; gap: 4px 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.hold .id { font-weight: 700; font-style: oblique; color: var(--accent-text); }
+.hold b { font-weight: 700; }
+.hold p { margin: 0; font-size: 13px; color: var(--muted); grid-column: 2; }
+.foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 4px; }
+@media (prefers-reduced-motion: reduce) { .track { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap" id="app">
+  <header class="top" id="top">
+    <div class="logo" role="img" aria-label="Bad Without Reason"></div>
+    <div class="top-row">
+      <div>
+        <div class="handle" id="handle">@badwithoutreason</div>
+        <div class="stamp" id="stamp"></div>
+      </div>
+      <div class="followers" id="followers"></div>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <a href="#week">The week</a><a href="#posts">Posts</a><a href="#stories">Stories</a>
+      <a href="#audience">Audience</a><a href="#store">Store</a><a href="#queue">Queue</a><a href="#next">Up next</a><a href="#holds">Holds</a>
+    </nav>
+  </header>
+
+  <section class="sec" id="week">
+    <div class="sec-head"><h2>The week<span class="n" id="week-label"></span></h2></div>
+    <div id="week-body"></div>
+    <div class="charts" id="trend"></div>
+  </section>
+
+  <section class="sec" id="posts">
+    <div class="sec-head"><h2>Posts<span class="n" id="posts-n"></span></h2></div>
+    <p class="note">Numbers as of each week's last pull. Posts keep collecting views for weeks; re-pull a week for fresh ones. The red row has the most saves plus shares.</p>
+    <div id="posts-body"></div>
+  </section>
+
+  <section class="sec" id="stories">
+    <div class="sec-head"><h2>Stories<span class="n" id="stories-n"></span></h2></div>
+    <p class="note">Instagram drops story numbers 24 hours after a story goes up. The Mac saves them every hour while it's awake.</p>
+    <div id="stories-body"></div>
+  </section>
+
+  <section class="sec" id="audience">
+    <div class="sec-head"><h2>Audience</h2></div>
+    <div class="charts" id="audience-body"></div>
+  </section>
+
+  <section class="sec" id="store">
+    <div class="sec-head"><h2>Store from Instagram<span class="n" id="store-n"></span></h2></div>
+    <div id="store-body"></div>
+  </section>
+
+  <section class="sec" id="queue">
+    <div class="sec-head"><h2>Queue<span class="n" id="queue-n"></span></h2></div>
+    <p class="note">Approving happens in Terminal on the Mac. Copy the line, paste it, read what it shows, type the post id. Change a slide, the caption or the time and it needs approving again.</p>
+    <div id="queue-body"></div>
+  </section>
+
+  <section class="sec" id="next">
+    <div class="sec-head"><h2>Up next<span class="n" id="next-n"></span></h2></div>
+    <p class="note">Built in Brand DNA, not queued yet. A post queues once it has a Brand QA pass, a caption, and no open hold.</p>
+    <div id="next-body"></div>
+  </section>
+
+  <section class="sec" id="holds">
+    <div class="sec-head"><h2>Open holds<span class="n" id="holds-n"></span></h2></div>
+    <p class="note">Only you answer these. Tell the manager in your own words: <code>/bwr-ig-manager holds</code>.</p>
+    <div id="holds-body"></div>
+  </section>
+
+  <footer class="foot" id="foot"></footer>
+</div>
+
+<script type="application/json" id="dash-data">/*__DATA__*/null</script>
+<script>
+(function () {
+  "use strict";
+  var D;
+  try { D = JSON.parse(document.getElementById("dash-data").textContent); } catch (e) { D = null; }
+  D = D || { weeks: [], posts: [], stories: [], queue: [], built: [], holds: [], account: {}, demographics: {}, errors: [] };
+  var TZ = D.timezone || "America/New_York";
+
+  // ---------- helpers ----------
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+  function $(id) { return document.getElementById(id); }
+  var nf = new Intl.NumberFormat("en-US");
+  function fmt(v, suffix) {
+    if (v === null || v === undefined || v === "" || (typeof v === "number" && isNaN(v))) return "—";
+    return (typeof v === "number" ? nf.format(v) : String(v)) + (suffix || "");
+  }
+  function when(iso, withTime) {
+    if (!iso) return "—";
+    var d = new Date(String(iso).replace(/([+-]\d\d)(\d\d)$/, "$1:$2"));
+    if (isNaN(d)) return String(iso);
+    var o = { timeZone: TZ, month: "short", day: "numeric" };
+    if (withTime) { o.weekday = "short"; o.hour = "numeric"; o.minute = "2-digit"; }
+    return new Intl.DateTimeFormat("en-US", o).format(d);
+  }
+  function cap1(t) { return t.charAt(0).toUpperCase() + t.slice(1); }
+  function safeHref(u) { return typeof u === "string" && /^https:\/\//.test(u) ? u : null; }
+  function empty(title, body) {
+    var b = el("div", "empty"); b.appendChild(el("b", null, title));
+    if (body) { var p = el("p"); appendRich(p, body); b.appendChild(p); }
+    return b;
+  }
+  // `text` may contain `code` spans in backticks (author-written strings only)
+  function appendRich(node, text) {
+    String(text).split(/(`[^`]+`)/).forEach(function (part) {
+      if (/^`.*`$/.test(part)) node.appendChild(el("code", null, part.slice(1, -1)));
+      else if (part) node.appendChild(document.createTextNode(part));
+    });
+  }
+  function weekRange(w) {
+    if (!w.since) return w.week;
+    var a = new Date(w.since), b = new Date(new Date(w.until).getTime() - 864e5);
+    var f = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+    return f.format(a) + "–" + f.format(b);
+  }
+
+  // ---------- header ----------
+  var weeks = D.weeks || [], last = weeks[weeks.length - 1], prev = weeks[weeks.length - 2];
+  if (D.account && D.account.username) $("handle").textContent = "@" + D.account.username;
+  $("stamp").textContent = "Updated " + when(D.generated_at, true) + " New York";
+  (function () {
+    var f = $("followers");
+    [["Followers", D.account.followers], ["Posts", D.account.media_count]].forEach(function (p) {
+      if (p[1] === null || p[1] === undefined) return;
+      var d = el("div"); d.appendChild(el("b", "num", fmt(p[1]))); d.appendChild(el("span", null, p[0])); f.appendChild(d);
+    });
+  })();
+
+  // ---------- the week ----------
+  function delta(cur, before) {
+    if (typeof cur !== "number" || typeof before !== "number") return null;
+    return cur - before;
+  }
+  if (!last) {
+    $("week-body").appendChild(empty("No stats pulled yet",
+      "On the Mac, run `~/Code/BWR-IG/ig.sh pull`, then the weekly manager run rebuilds this page."));
+  } else {
+    $("week-label").textContent = weekRange(last) + " · " + last.week;
+    var k = el("div", "kpis six");
+    $("week-label").textContent += " \u00b7 " + fmt(last.posts) + (last.posts === 1 ? " post" : " posts") + " (floor 2)";
+    var follows = (typeof last.follows === "number") ? (last.follows - (last.unfollows || 0)) : delta(last.followers, prev && prev.followers);
+    [
+      ["Reach", last.reach, prev && prev.reach],
+      ["Views", last.views, prev && prev.views],
+      ["Accounts engaged", last.accounts_engaged, prev && prev.accounts_engaged],
+      ["Profile visits", last.profile_views, prev && prev.profile_views],
+      ["Website taps", last.website_clicks, prev && prev.website_clicks],
+      ["Net follows", follows, null, typeof last.follows === "number" ? ("+" + fmt(last.follows) + " / −" + fmt(last.unfollows)) : null]
+    ].forEach(function (r) {
+      var c = el("div", "kpi");
+      c.appendChild(el("div", "label", r[0]));
+      var v = r[1];
+      c.appendChild(el("div", "value num", r[0] === "Net follows" && typeof v === "number" && v > 0 ? "+" + fmt(v) : fmt(v)));
+      var dlt = delta(r[1], r[2]), line = r[3] || "";
+      var dn = el("div", "delta num");
+      if (dlt !== null) {
+        dn.textContent = (dlt > 0 ? "+" : dlt < 0 ? "−" : "±") + fmt(Math.abs(dlt)) + " vs week before" + (line ? " · " + line : "");
+        if (dlt > 0) dn.classList.add("up"); else if (dlt < 0) dn.classList.add("down");
+      } else dn.textContent = line || (prev ? "—" : "First week pulled");
+      c.appendChild(dn); k.appendChild(c);
+    });
+    $("week-body").appendChild(k);
+    if (D.errors && D.errors.length) {
+      var p = el("p", "note"); p.textContent = "Instagram didn't give: " + D.errors.map(function (e) { return e.what; }).join(", ") + ".";
+      $("week-body").appendChild(p);
+    }
+    if (weeks.length > 1) {
+      barChart($("trend"), "trend-reach", "Reach by week", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.reach }; }));
+      barChart($("trend"), "trend-followers", "Followers at each pull", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.followers }; }), true);
+    }
+  }
+
+  // single-series column chart, last bar in the accent; tooltip on hover/tap
+  function barChart(host, id, title, rows, fromMin) {
+    var box = el("div", "chart"); box.id = id; box.appendChild(el("h3", null, title));
+    host.appendChild(box);
+    var vals = rows.map(function (r) { return typeof r.v === "number" ? r.v : null; });
+    var have = vals.filter(function (v) { return v !== null; });
+    if (!have.length) { box.appendChild(el("p", "note", "No numbers yet.")); return; }
+    var W = 600, H = 200, padL = 40, padB = 22, padT = 10;
+    var max = Math.max.apply(null, have), min = fromMin ? Math.min.apply(null, have) : 0;
+    if (fromMin) { var span = Math.max(max - min, 1); min = Math.max(0, Math.floor(min - span * 0.25)); }
+    var nice = niceMax(max - min) + min;
+    var ns = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(ns, "svg"); svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("role", "img"); svg.setAttribute("aria-label", title);
+    function y(v) { return padT + (H - padT - padB) * (1 - (v - min) / (nice - min || 1)); }
+    [min, (min + nice) / 2, nice].forEach(function (t) {
+      var g = document.createElementNS(ns, "line"); g.setAttribute("class", "grid");
+      g.setAttribute("x1", padL); g.setAttribute("x2", W); g.setAttribute("y1", y(t)); g.setAttribute("y2", y(t)); svg.appendChild(g);
+      var tx = document.createElementNS(ns, "text"); tx.setAttribute("class", "axis num"); tx.setAttribute("x", padL - 6);
+      tx.setAttribute("y", y(t) + 3); tx.setAttribute("text-anchor", "end"); tx.textContent = compact(t); svg.appendChild(tx);
+    });
+    var n = rows.length, slot = (W - padL) / n, bw = Math.max(4, Math.min(28, slot - 6));
+    var tip = el("div", "tip"); tip.hidden = true; box.appendChild(tip);
+    rows.forEach(function (r, i) {
+      var cx = padL + slot * i + slot / 2;
+      if (vals[i] !== null) {
+        var top = y(vals[i]), base = y(min);
+        var hit = document.createElementNS(ns, "rect"); hit.setAttribute("class", "hit");
+        hit.setAttribute("x", padL + slot * i); hit.setAttribute("width", slot); hit.setAttribute("y", padT); hit.setAttribute("height", H - padT - padB);
+        var b = document.createElementNS(ns, "path");
+        var h = Math.max(base - top, 1), rad = Math.min(3, h, bw / 2), x0 = cx - bw / 2;
+        b.setAttribute("d", "M" + x0 + "," + base + "V" + (top + rad) + "Q" + x0 + "," + top + " " + (x0 + rad) + "," + top +
+          "H" + (x0 + bw - rad) + "Q" + (x0 + bw) + "," + top + " " + (x0 + bw) + "," + (top + rad) + "V" + base + "Z");
+        b.setAttribute("class", "bar" + (i === n - 1 ? " last" : ""));
+        svg.appendChild(hit); svg.appendChild(b);
+        var show = function () {
+          b.classList.add("hover"); tip.hidden = false; tip.textContent = r.full + ": " + fmt(vals[i]);
+          var bx = box.getBoundingClientRect(), sx = svg.getBoundingClientRect();
+          var px = (cx / W) * sx.width, half = tip.offsetWidth / 2;
+          tip.style.left = Math.min(Math.max(px, half), sx.width - half) + "px";
+          tip.style.top = (sx.top - bx.top + (top / H) * sx.height - 6) + "px";
+        };
+        var hide = function () { b.classList.remove("hover"); tip.hidden = true; };
+        hit.addEventListener("mouseenter", show); hit.addEventListener("mouseleave", hide);
+        hit.addEventListener("touchstart", show, { passive: true });
+      }
+      if (n <= 14 || i % Math.ceil(n / 12) === 0 || i === n - 1) {
+        var lt = document.createElementNS(ns, "text"); lt.setAttribute("class", "axis"); lt.setAttribute("x", cx);
+        lt.setAttribute("y", H - 6); lt.setAttribute("text-anchor", "middle"); lt.textContent = r.label; svg.appendChild(lt);
+      }
+    });
+    box.appendChild(svg);
+  }
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    var p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+  }
+  function compact(v) { return v >= 1000 ? (Math.round(v / 100) / 10) + "k" : String(Math.round(v)); }
+
+  // ---------- posts ----------
+  (function () {
+    var posts = D.posts || [];
+    $("posts-n").textContent = posts.length ? posts.length + " pulled" : "";
+    if (!posts.length) { $("posts-body").appendChild(empty("No posts pulled yet", "They show up after the first `ig.sh pull` that covers a week with a post in it.")); return; }
+    var best = null, bestScore = -1;
+    posts.forEach(function (p) { var s = (p.saved || 0) + (p.shares || 0); if (s > bestScore) { bestScore = s; best = p.id; } });
+    var wrap = el("div", "tbl-wrap"), t = el("table"), thead = el("thead"), hr = el("tr");
+    var cols = [["Date", "l"], ["Post", "l"], ["Type", "l"], ["Reach"], ["Views"], ["Likes"], ["Comments"], ["Saves"], ["Shares"], ["Save rate"], ["Share rate"], ["Avg watch"]];
+    cols.forEach(function (c) { hr.appendChild(el("th", c[1] || "", c[0])); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = el("tbody");
+    posts.forEach(function (p) {
+      var tr = el("tr", p.id === best && bestScore > 0 ? "best" : "");
+      tr.appendChild(el("td", "l num", when(p.timestamp)));
+      var cap = el("td", "cap l"), href = safeHref(p.permalink);
+      if (href) { var a = el("a", null, p.caption || "(no caption)"); a.href = href; a.target = "_blank"; a.rel = "noopener"; cap.appendChild(a); }
+      else cap.textContent = p.caption || "(no caption)";
+      tr.appendChild(cap);
+      tr.appendChild(el("td", "l", ({ REELS: "Reel", CAROUSEL_ALBUM: "Carousel", IMAGE: "Photo", VIDEO: "Video" })[p.type] || p.type || ""));
+      [p.reach, p.views, p.likes, p.comments, p.saved, p.shares].forEach(function (v) { tr.appendChild(el("td", "num", fmt(v))); });
+      tr.appendChild(el("td", "num r", p.save_rate == null ? "—" : p.save_rate.toFixed(1) + "%"));
+      tr.appendChild(el("td", "num r", p.share_rate == null ? "—" : p.share_rate.toFixed(1) + "%"));
+      tr.appendChild(el("td", "num", p.avg_watch_s == null ? "—" : p.avg_watch_s + " s"));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); $("posts-body").appendChild(wrap);
+  })();
+
+  // ---------- stories ----------
+  (function () {
+    var s = D.stories || [];
+    $("stories-n").textContent = s.length ? s.length + " saved" : "";
+    if (!s.length) { $("stories-body").appendChild(empty("No stories saved yet", "Post a story and the Mac saves its numbers within the hour (`ig.sh stories`, run by the scheduler).")); return; }
+    var wrap = el("div", "tbl-wrap"), t = el("table"), hr = el("tr");
+    ["Posted", "Reach", "Views", "Replies", "Shares", "Taps forward", "Taps back", "Exits", "Swipes away", ""].forEach(function (h, i) { hr.appendChild(el("th", i === 0 ? "l" : "", h)); });
+    var th = el("thead"); th.appendChild(hr); t.appendChild(th);
+    var tb = el("tbody");
+    s.forEach(function (r) {
+      var tr = el("tr");
+      tr.appendChild(el("td", "l num", when(r.timestamp, true)));
+      [r.reach, r.views, r.replies, r.shares, r.taps_forward, r.taps_back, r.exits, r.swipes_away].forEach(function (v) { tr.appendChild(el("td", "num", fmt(v))); });
+      var td = el("td"), href = safeHref(r.permalink);
+      if (href) { var a = el("a", null, "Open"); a.href = href; a.target = "_blank"; a.rel = "noopener"; td.appendChild(a); }
+      tr.appendChild(td); tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); $("stories-body").appendChild(wrap);
+  })();
+
+  // ---------- audience ----------
+  (function () {
+    var demo = D.demographics || {}, host = $("audience-body"), any = false;
+    [["age", "Age"], ["gender", "Gender"], ["city", "Top cities"]].forEach(function (d) {
+      var m = demo[d[0]] || {}, rows = Object.keys(m).map(function (k) { return [k, m[k]]; });
+      if (!rows.length) return;
+      any = true;
+      if (d[0] === "age") rows.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
+      else rows.sort(function (a, b) { return b[1] - a[1]; });
+      rows = rows.slice(0, 8);
+      var total = Object.keys(m).reduce(function (s, k) { return s + (m[k] || 0); }, 0) || 1;
+      var max = Math.max.apply(null, rows.map(function (r) { return r[1]; })) || 1;
+      var box = el("div", "chart"); box.id = "aud-" + d[0]; box.appendChild(el("h3", null, d[1]));
+      var list = el("div", "hbars");
+      rows.forEach(function (r) {
+        var row = el("div", "hbar");
+        var name = d[0] === "gender" ? ({ F: "Women", M: "Men", U: "Not given" })[r[0]] || r[0] : r[0];
+        row.appendChild(el("span", null, name));
+        var tr = el("div", "track"), f = el("div", "fill"); f.style.width = (100 * r[1] / max) + "%"; tr.appendChild(f); row.appendChild(tr);
+        var v = el("span", "v num", Math.round(100 * r[1] / total) + "%"); v.title = fmt(r[1]) + " followers"; row.appendChild(v);
+        list.appendChild(row);
+      });
+      box.appendChild(list); host.appendChild(box);
+    });
+    if (!any) host.appendChild(empty("No audience breakdown yet", "Follower age, gender and city arrive with the next `ig.sh pull`."));
+  })();
+
+  // ---------- store ----------
+  (function () {
+    var s = D.store, host = $("store-body");
+    if (!s || !s.weekly || !s.weekly.length) {
+      host.appendChild(empty("No store numbers yet", "The weekly analytics run saves Instagram sessions and orders from Shopify.")); return;
+    }
+    var cur = s.currency || "USD", money = new Intl.NumberFormat("en-US", { style: "currency", currency: cur, maximumFractionDigits: 0 });
+    var tot = s.weekly.reduce(function (a, w) { a.s += w.sessions || 0; a.o += w.orders || 0; a.r += w.revenue || 0; return a; }, { s: 0, o: 0, r: 0 });
+    $("store-n").textContent = s.weekly.length + " weeks";
+    var k = el("div", "kpis four");
+    [["Sessions from Instagram", fmt(tot.s), "Last " + s.weekly.length + " weeks"],
+     ["Orders from Instagram", fmt(tot.o), tot.s ? "Conversion " + (100 * tot.o / tot.s).toFixed(1) + "%" : ""],
+     ["Revenue from Instagram", money.format(tot.r), "Referrer or UTM source instagram"],
+     ["Last week's sessions", fmt(s.weekly[s.weekly.length - 1].sessions), "Week of " + s.weekly[s.weekly.length - 1].week_start]
+    ].forEach(function (r) {
+      var c = el("div", "kpi"); c.appendChild(el("div", "label", r[0])); c.appendChild(el("div", "value num", r[1])); c.appendChild(el("div", "delta", r[2])); k.appendChild(c);
+    });
+    host.appendChild(k);
+    var ch = el("div", "charts"); host.appendChild(ch);
+    var f = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+    barChart(ch, "store-sessions", "Store sessions from Instagram, by week", s.weekly.map(function (w) {
+      var d = new Date(w.week_start + "T00:00:00Z"); return { label: f.format(d), full: "Week of " + f.format(d), v: w.sessions };
+    }));
+    if (s.products && s.products.length) {
+      var p = el("p", "note"); p.textContent = "Bought from Instagram: " + s.products.join(", ") + "."; host.appendChild(p);
+    }
+    if (s.pulled_at) { var n = el("p", "note"); n.textContent = "From Shopify analytics, " + when(s.pulled_at, true) + "."; host.appendChild(n); }
+  })();
+
+  // ---------- post proofs ----------
+  var STATE = {
+    "waiting for approval": ["Waiting for you", "wait"],
+    "approved, scheduled": ["Approved", "go"],
+    "due": ["Posting now", "hot"], "publishing": ["Posting now", "hot"],
+    "published": ["Posted", ""],
+    "failed": ["Failed", "bad"], "invalid": ["Needs a fix", "bad"],
+    "changed since approval": ["Changed: approve again", "bad"]
+  };
+  var FORMAT = { CAROUSEL: "Carousel", IMAGE: "Single", REELS: "Reel" };
+  function proof(p, opts) {
+    var card = el("article", "proof");
+    var slides = el("div", "slides");
+    var track = el("div", "track"); track.tabIndex = 0; track.setAttribute("aria-label", (p.name || p.id) + " slides");
+    (p.images || []).forEach(function (src, i) {
+      if (typeof src !== "string" || src.indexOf("data:image/") !== 0) return;
+      var im = el("img"); im.src = src; im.alt = (p.name || p.id) + ", slide " + (i + 1); im.loading = i ? "lazy" : "eager"; track.appendChild(im);
+    });
+    if (!track.children.length) track.appendChild(el("div", "noimg", p.format === "REELS" ? "Reel: no cover frame saved" : "No preview"));
+    slides.appendChild(track);
+    var n = (p.images || []).length, dots = el("div", "dots");
+    if (n > 1) {
+      var cnt = el("span", "count num", "1/" + n); slides.appendChild(cnt);
+      for (var i = 0; i < n; i++) dots.appendChild(el("i", i ? "" : "on"));
+      track.addEventListener("scroll", function () {
+        var idx = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+        cnt.textContent = (idx + 1) + "/" + n;
+        Array.prototype.forEach.call(dots.children, function (d, j) { d.className = j === idx ? "on" : ""; });
+      }, { passive: true });
+    }
+    card.appendChild(slides); card.appendChild(dots);
+    var head = el("div", "proof-head");
+    head.appendChild(el("h3", null, opts.title));
+    head.appendChild(el("span", "meta", opts.meta));
+    card.appendChild(head);
+    var chips = el("div", "chips");
+    (opts.chips || []).forEach(function (c) { chips.appendChild(el("span", "chip " + (c[1] || ""), c[0])); });
+    card.appendChild(chips);
+    card.appendChild(el("p", "caption", p.caption || ""));
+    if (opts.problems && opts.problems.length) {
+      var ul = el("ul", "problems"); opts.problems.forEach(function (x) { ul.appendChild(el("li", null, x)); }); card.appendChild(ul);
+    }
+    if (opts.cmd) {
+      var c = el("div", "cmd"), code = el("code", null, opts.cmd), b = el("button", null, "Copy");
+      b.type = "button";
+      b.addEventListener("click", function () {
+        var done = function () { b.textContent = "Copied"; setTimeout(function () { b.textContent = "Copy"; }, 1600); };
+        var pick = function () { var r = document.createRange(); r.selectNodeContents(code); var s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+        try { navigator.clipboard.writeText(opts.cmd).then(done, pick); } catch (e) { pick(); }
+      });
+      c.appendChild(code); c.appendChild(b); card.appendChild(c);
+    }
+    if (opts.link) { var a = el("a", "meta", "Open on Instagram"); a.href = opts.link; a.target = "_blank"; a.rel = "noopener"; card.appendChild(a); }
+    return card;
+  }
+
+  (function () {
+    var qrows = D.queue || [], host = $("queue-body");
+    var waiting = qrows.filter(function (r) { return r.state === "waiting for approval" || r.state === "changed since approval"; }).length;
+    $("queue-n").textContent = qrows.length ? qrows.length + " queued" + (waiting ? " · " + waiting + " waiting for you" : "") : "";
+    if (!qrows.length) { host.appendChild(empty("Nothing in the queue", "Posts land here once they pass Brand QA, have a caption, and no hold blocks them. The approval brief lists them too.")); return; }
+    var g = el("div", "proofs");
+    qrows.forEach(function (r) {
+      var st = STATE[r.state] || [r.state, r.state.indexOf("missed") === 0 ? "bad" : ""];
+      var chips = [st, [FORMAT[r.format] || r.format || "?", ""]];
+      if (r.collaborators && r.collaborators.length) chips.push(["With @" + r.collaborators.join(", @"), ""]);
+      var needs = r.state === "waiting for approval" || r.state === "changed since approval";
+      g.appendChild(proof(r, {
+        title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-\d+-/, "").replace(/-/g, " ")),
+        meta: when(r.publish_at, true),
+        chips: chips,
+        problems: (r.problems || []).concat(r.error ? [r.error] : []),
+        cmd: needs ? "~/Code/BWR-IG/ig.sh approve " + r.id : null,
+        link: safeHref(r.permalink)
+      }));
+    });
+    host.appendChild(g);
+  })();
+
+  (function () {
+    var b = D.built || [], host = $("next-body");
+    $("next-n").textContent = b.length ? b.length + " built" : "";
+    if (!b.length) { host.appendChild(empty("Nothing built and waiting", "New batches in `Instagram/Posts/` show up here.")); return; }
+    var g = el("div", "proofs");
+    b.forEach(function (p) {
+      var chips = (p.holds || []).map(function (h) { return ["Hold " + h, "hold"]; });
+      if (!chips.length) chips.push(["No hold", ""]);
+      chips.push([FORMAT[p.format] || p.format, ""]);
+      if (p.format === "CAROUSEL") chips.push([p.slides.length + " slides", ""]);
+      g.appendChild(proof(p, { title: p.name, meta: "Batch " + p.batch + " · #" + p.number, chips: chips }));
+    });
+    host.appendChild(g);
+  })();
+
+  (function () {
+    var h = D.holds || [], host = $("holds-body");
+    $("holds-n").textContent = h.length ? String(h.length) : "";
+    if (!h.length) { host.appendChild(empty("No open holds", null)); return; }
+    var list = el("div", "holds");
+    h.forEach(function (x) {
+      var row = el("div", "hold"); row.id = "hold-" + x.id;
+      row.appendChild(el("span", "id", x.id));
+      var t = el("div"); t.appendChild(el("b", null, x.title + ". ")); t.appendChild(document.createTextNode(x.question)); row.appendChild(t);
+      row.appendChild(el("p", null, "Blocks: " + x.blocks + (x.raised ? " · raised " + x.raised : "")));
+      list.appendChild(row);
+    });
+    host.appendChild(list);
+  })();
+
+  (function () {
+    var f = $("foot");
+    f.appendChild(el("div", null, "This page shows numbers and previews. It can't post, approve or change anything on the account."));
+    var d = el("div"); appendRich(d, "Rebuilt by the weekly manager run (`ig.sh dashboard`). Times are New York."); f.appendChild(d);
+  })();
+})();
+</script>

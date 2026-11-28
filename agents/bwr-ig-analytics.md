@@ -28,8 +28,21 @@ folder.
    - Never open, print or copy `.env`.
 3. **Store:** if a Shopify connector is available, the week's online-store sessions and orders with
    referrer or UTM source `instagram`, and which products those orders bought. Read only.
+   Then save the last 13 weeks for the dashboard to `../IG/Manager/Reports/raw/shopify.json`
+   (weeks start Monday; only numbers Shopify returned, never estimates):
+   ```json
+   {"pulled_at": "<ISO time>", "currency": "USD",
+    "source": "Shopify analytics: sessions with referrer instagram; orders with order referrer instagram",
+    "weekly": [{"week_start": "2026-11-23", "sessions": 5, "orders": 0, "revenue": 0}],
+    "products": ["<product titles bought from Instagram in those weeks>"]}
+   ```
+   ShopifyQL that works: `FROM sessions SHOW sessions WHERE referrer_name = 'instagram' TIMESERIES week
+   SINCE -84d UNTIL today` and `FROM sales SHOW orders, total_sales GROUP BY order_referrer_name
+   TIMESERIES week SINCE -84d UNTIL today`.
 4. **Brand fit:** from the newest `Instagram/Reviews/` folders, the share of the posts that went up
    that had a PASS. The target is 100 %.
+5. **Stories:** read `../IG/Manager/Reports/raw/stories/*.json` for stories that went up in the week.
+   The scheduler saves them hourly, because Instagram drops story numbers after 24 h.
 
 If a tool errors (an expired token, a rate limit), quote the error and keep going with what you have.
 
