@@ -27,6 +27,7 @@ from . import queue as q
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "dashboard_template.html"
+AVATAR = HERE / "assets" / "avatar.jpg"  # the account's profile picture, for the Instagram-style panel
 PREVIEW_PX = 540
 NEW_YORK = "America/New_York"
 
@@ -112,7 +113,8 @@ def load_weeks(raw_dir):
             "week": rep["week"], "since": rep.get("since"), "until": rep.get("until"),
             "pulled_at": rep.get("pulled_at"),
             "followers": acct.get("followers_count"), "media_count": acct.get("media_count"),
-            "username": acct.get("username"),
+            "username": acct.get("username"), "following": acct.get("follows_count"),
+            "name": acct.get("name"), "biography": acct.get("biography"), "website": acct.get("website"),
             "reach": _num(ai.get("reach")), "views": _num(ai.get("views")),
             "profile_views": _num(ai.get("profile_views")), "website_clicks": _num(ai.get("website_clicks")),
             "accounts_engaged": _num(ai.get("accounts_engaged")),
@@ -188,7 +190,9 @@ def load_holds(path):
             continue
         question = cells[1].replace("**", "")
         title, _, rest = question.partition(".")
-        holds.append({"id": cells[0], "title": title.strip(), "question": rest.strip() or question,
+        if not rest.strip():  # no lead-in sentence: the whole question is the title
+            title, rest = question, ""
+        holds.append({"id": cells[0], "title": title.strip(), "question": rest.strip(),
                       "blocks": cells[2], "raised": cells[3] if len(cells) > 3 else ""})
     return holds
 
@@ -290,7 +294,8 @@ def build_data(manager_dir, posts_dir, now=None):
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "timezone": NEW_YORK,
-        "account": {k: (latest or {}).get(k) for k in ("username", "followers", "media_count")},
+        "account": {k: (latest or {}).get(k) for k in ("username", "followers", "following", "media_count",
+                                                        "name", "biography", "website")},
         "weeks": [{k: v for k, v in w.items() if k not in ("media", "demographics", "errors")} for w in weeks],
         "errors": (latest or {}).get("errors", []),
         "demographics": (latest or {}).get("demographics", {}),
@@ -306,7 +311,8 @@ def build_data(manager_dir, posts_dir, now=None):
 def render(data):
     html = TEMPLATE.read_text()
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return html.replace("/*__DATA__*/null", blob)
+    avatar = "data:image/jpeg;base64," + base64.b64encode(AVATAR.read_bytes()).decode()
+    return html.replace("/*__DATA__*/null", blob).replace("__AVATAR_URI__", avatar)
 
 
 def write(manager_dir, posts_dir, out_path, now=None):

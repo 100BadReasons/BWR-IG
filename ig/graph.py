@@ -52,7 +52,7 @@ class Graph:
 
     # -- read ---------------------------------------------------------------------------------
     def account(self):
-        return self.get(self.cfg.ig_user_id, fields="id,username,followers_count,follows_count,media_count")
+        return self.get(self.cfg.ig_user_id, fields="id,username,name,biography,website,followers_count,follows_count,media_count")
 
     def media_between(self, since, until):
         """Media posted between two unix timestamps, newest first."""
