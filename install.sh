@@ -22,5 +22,5 @@ for d in "$REPO"/skills/*/; do
 done
 
 # -n: never overwrite the manager's live files
-cp -Rn "$REPO/workspace/." "$MGR/"
+cp -Rn "$REPO/workspace/." "$MGR/" || true   # macOS cp -n exits 1 when it skips existing files
 echo "workspace -> $MGR"
