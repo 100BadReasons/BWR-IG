@@ -1,0 +1,12 @@
+{
+  "_comment": "Not active. Copy to Brand DNA/.mcp.json only once a Meta app and a long-lived token exist for the business account. Keep the token in an env var or a .env file, never in this file. Review any third-party Instagram MCP server's code before giving it a token.",
+  "mcpServers": {
+    "instagram": {
+      "command": "REPLACE_WITH_A_VETTED_INSTAGRAM_GRAPH_API_MCP_SERVER",
+      "env": {
+        "IG_BUSINESS_ACCOUNT_ID": "${IG_BUSINESS_ACCOUNT_ID}",
+        "IG_ACCESS_TOKEN": "${IG_ACCESS_TOKEN}"
+      }
+    }
+  }
+}
