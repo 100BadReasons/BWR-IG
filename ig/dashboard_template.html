@@ -44,8 +44,6 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 2px s
 
 /* header */
 .top { display: grid; gap: 18px; }
-.logo { width: 168px; aspect-ratio: 480 / 179; max-width: 50%; background: var(--fg);
-  -webkit-mask: url(__LOGO_URI__) no-repeat left / contain; mask: url(__LOGO_URI__) no-repeat left / contain; }
 .top-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .handle { font-weight: 700; font-style: oblique; font-size: clamp(26px, 6vw, 44px); letter-spacing: -.02em; line-height: 1; }
 .stamp { color: var(--muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
@@ -146,7 +144,6 @@ tr.best td.r { color: var(--accent-text); font-weight: 700; }
 
 <div class="wrap" id="app">
   <header class="top" id="top">
-    <div class="logo" role="img" aria-label="Bad Without Reason"></div>
     <div class="top-row">
       <div>
         <div class="handle" id="handle">@badwithoutreason</div>

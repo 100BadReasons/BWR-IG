@@ -27,7 +27,6 @@ from . import queue as q
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "dashboard_template.html"
-LOGO = HERE / "assets" / "logo-mask.png"
 PREVIEW_PX = 540
 NEW_YORK = "America/New_York"
 
@@ -306,8 +305,7 @@ def build_data(manager_dir, posts_dir, now=None):
 def render(data):
     html = TEMPLATE.read_text()
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    logo = "data:image/png;base64," + base64.b64encode(LOGO.read_bytes()).decode()
-    return html.replace("/*__DATA__*/null", blob).replace("__LOGO_URI__", logo)
+    return html.replace("/*__DATA__*/null", blob)
 
 
 def write(manager_dir, posts_dir, out_path, now=None):
