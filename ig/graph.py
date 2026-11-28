@@ -86,15 +86,54 @@ class Graph:
 
     def account_insights(self, since, until):
         out, errors = {}, {}
-        for metric in ("reach", "profile_views", "website_clicks", "follows_and_unfollows",
-                       "accounts_engaged", "total_interactions"):
+        for metric in ("reach", "views", "profile_views", "website_clicks", "accounts_engaged",
+                       "total_interactions"):
             try:
                 data = self.get(f"{self.cfg.ig_user_id}/insights", metric=metric, period="day",
                                 metric_type="total_value", since=since, until=until)
                 out.update(_values(data))
             except ApiError as e:
                 errors[metric] = str(e)
+        # follows vs unfollows in the window
+        try:
+            data = self.get(f"{self.cfg.ig_user_id}/insights", metric="follows_and_unfollows", period="day",
+                            metric_type="total_value", breakdown="follow_type", since=since, until=until)
+            out.update(_values(data))
+            split = _breakdown(data).get("follows_and_unfollows")
+            if split:
+                out["follows_and_unfollows_split"] = split
+        except ApiError as e:
+            errors["follows_and_unfollows"] = str(e)
         return out, errors
+
+    def follower_demographics(self):
+        """Followers by age, gender and city. Instagram only gives this above 100 followers."""
+        out, errors = {}, {}
+        for dim in ("age", "gender", "city"):
+            try:
+                try:
+                    data = self.get(f"{self.cfg.ig_user_id}/insights", metric="follower_demographics",
+                                    period="lifetime", metric_type="total_value", breakdown=dim,
+                                    timeframe="this_month")
+                except ApiError as e:
+                    if e.code != 100:
+                        raise
+                    data = self.get(f"{self.cfg.ig_user_id}/insights", metric="follower_demographics",
+                                    period="lifetime", metric_type="total_value", breakdown=dim)
+                out[dim] = _breakdown(data).get("follower_demographics") or {}
+            except ApiError as e:
+                errors[dim] = str(e)
+        return out, errors
+
+    def live_stories(self):
+        """Stories up right now. Instagram drops a story's insights 24 h after it goes up."""
+        fields = "id,media_type,media_product_type,permalink,timestamp"
+        return list(self.paged(f"{self.cfg.ig_user_id}/stories", fields=fields, limit_pages=3))
+
+    def story_navigation(self, story_id):
+        """Taps forward, taps back, exits and swipes away for one story."""
+        data = self.get(f"{story_id}/insights", metric="navigation", breakdown="story_navigation_action_type")
+        return _breakdown(data).get("navigation") or {}
 
     def publishing_limit(self):
         data = self.get(f"{self.cfg.ig_user_id}/content_publishing_limit", fields="quota_usage,config")
@@ -157,6 +196,18 @@ class Graph:
 
     def permalink(self, media_id):
         return self.get(media_id, fields="permalink,timestamp")
+
+
+def _breakdown(payload):
+    """{metric: {dimension value: number}} from a total_value breakdown."""
+    out = {}
+    for row in payload.get("data", []):
+        for bd in (row.get("total_value") or {}).get("breakdowns") or []:
+            split = out.setdefault(row.get("name"), {})
+            for r in bd.get("results") or []:
+                key = " / ".join(str(v) for v in r.get("dimension_values") or []) or "?"
+                split[key] = split.get(key, 0) + (r.get("value") or 0)
+    return out
 
 
 def _values(payload):

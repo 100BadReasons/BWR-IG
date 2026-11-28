@@ -67,6 +67,11 @@ class Config:
         return self.manager_dir / "Queue"
 
     @property
+    def posts_dir(self):
+        default = self.manager_dir.parent.parent / "Brand DNA" / "Instagram" / "Posts"
+        return Path(self.get("IG_POSTS_DIR", str(default))).expanduser()
+
+    @property
     def shopify_store(self):
         return self.get("SHOPIFY_STORE")
 

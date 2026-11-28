@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Runs `ig.sh publish-due` every 10 minutes. It posts only items Kendall approved with
-     `ig.sh approve`, that haven't changed since, and whose time has come.
+<!-- Runs scheduler/tick.sh every 10 minutes: `ig.sh publish-due` (posts only items Kendall approved
+     with `ig.sh approve`, that haven't changed since, and whose time has come), then
+     `ig.sh stories` at most hourly (read-only).
      install-scheduler.sh fills in REPO_PATH and loads it. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.badwithoutreason.ig-publisher</string>
   <key>ProgramArguments</key>
   <array>
-    <string>REPO_PATH/ig.sh</string>
-    <string>publish-due</string>
+    <string>REPO_PATH/scheduler/tick.sh</string>
   </array>
   <key>StartInterval</key><integer>600</integer>
   <key>RunAtLoad</key><false/>
