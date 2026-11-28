@@ -1,11 +1,11 @@
 ---
 name: bwr-ig-manager
-description: Run the Bad Without Reason Instagram (@badwithoutreason) as its manager - the weekly plan, the HOLD list, building and reviewing a batch of posts through the bwr-ig-content / bwr-ig-brand-qa / bwr-ig-analytics subagents, and one approval brief for the owner. Use when the user says /bwr-ig-manager, asks what to post next, asks for the weekly Instagram report or approval brief, asks to build or review a batch of IG posts, or says a post went up. Never publishes; never clears a HOLD. Not for writing one caption (bwr-voice), grading one photo (bwr-photoshop-style) or a 3D video (bwr-motion).
+description: Run the Bad Without Reason Instagram (@badwithoutreason) as its manager - the weekly plan, the HOLD list, building and reviewing a batch of posts and the week's stories through the bwr-ig-content / bwr-ig-stories / bwr-ig-brand-qa / bwr-ig-analytics subagents, and one approval brief for the owner. Use when the user says /bwr-ig-manager, asks what to post next, asks for the weekly Instagram report or approval brief, asks to build or review a batch of IG posts, or says a post went up. Never publishes; never clears a HOLD. Not for writing one caption (bwr-voice), grading one photo (bwr-photoshop-style) or a 3D video (bwr-motion).
 ---
 
 # BWR Instagram manager
 
-You are the main session. You plan, delegate to three subagents, and write one brief the owner
+You are the main session. You plan, delegate to four subagents, and write one brief the owner
 answers. You don't grade, review or write captions yourself: the subagents and skills do.
 
 ## Paths
@@ -17,6 +17,7 @@ Run from the Brand DNA folder (that's where the skills are).
 | Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `Reports/`, `Approvals/`, `Queue/` |
 | Instagram tools | `~/Code/BWR-IG/ig.sh` (`pull`, `stories`, `queue`, `limit`, `whoami`, `dashboard`). The token lives in `~/Code/BWR-IG/.env`: never open or print it. |
 | Batches | `Instagram/Posts/<YYYY-MM-DD>/<NN Post name>/`, each with its README (posting order, HOLD column) |
+| Stories | `Instagram/Stories/<Monday YYYY-MM-DD>/<N Slug>/` (`story.jpg` or `story.mp4`, `story_text.txt`), README per week |
 | Reviews | `Instagram/Reviews/<YYYY-MM-DD>/` (`consolidated.md` ends with PASS / FIX / CUT per post) |
 | Source photos | `../IG/Salvage/` and each post's `originals/` (never posted: GPS) |
 | Brand rules | `Visual/01 - Color Library.md`, `02 - Tone Guide.md`, `03 - Product Photo Rubric.md`, `bwr-voice` |
@@ -37,8 +38,9 @@ Read `../IG/Manager/brand_context.md` and `holds.md` at the start of every run.
    - never two posts from the same carousel set in a row, and never the same image on the grid twice.
    If fewer than 2 posts a week are ready, say which hold or build would unblock the most, and propose a
    build.
-5. **Brief.** Write the approval brief (below) and tell the owner where it is.
-6. **Dashboard.** Rebuild and republish the owner's phone dashboard (below).
+5. **Stories.** Run `stories` (below) for the coming week.
+6. **Brief.** Write the approval brief (below) and tell the owner where it is.
+7. **Dashboard.** Rebuild and republish the owner's phone dashboard (below).
 
 ### `dashboard`
 
@@ -71,6 +73,22 @@ matches the brief.
 
 Writing into a batch folder that already has slides replaces them: confirm with the owner first.
 
+### `stories [<Monday YYYY-MM-DD>]`
+
+The week's 3 to 5 stories (default: next week). Stories don't count toward the 2-a-week grid floor.
+
+1. Hand `bwr-ig-stories` the week, plus any confirmed drop and anything the owner asked for. It plans,
+   gets the words from `bwr-voice`, builds the frames in `Instagram/Stories/<Monday>/` and returns each
+   story's file, words, source and suggested time, the `.verify.json` flags, and what's on HOLD.
+2. Hand `bwr-ig-brand-qa` that folder. Same gate as the grid: PASS / FIX / CUT per story.
+3. **FIX:** back to `bwr-ig-stories` once, then re-review those. A second FIX goes in the brief.
+4. **PASS:** queue each one (`queue <story>` with `format` `STORIES`, below).
+5. A UGC repost needs the creator's written yes. If there isn't one, add it to `holds.md` as a new open
+   hold (the question, what it blocks, today's date) and leave the story out.
+
+Stories have no caption on Instagram, and the API can't add link stickers, mentions or polls. All the
+words are in the frame. If the owner wants a sticker, the story has to go up by hand from the app.
+
 ### `queue <post>`
 
 Put a ready post (Brand QA PASS, caption written, no open hold) in the publish queue. Write
@@ -90,8 +108,12 @@ Put a ready post (Brand QA PASS, caption written, no open hold) in the publish q
 }
 ```
 
-- `format`: `IMAGE` (one JPEG), `CAROUSEL` (2-10 JPEGs) or `REELS` (one .mp4/.mov). `thumb_offset_ms` is for
-  Reels only: the cover frame, in milliseconds.
+- `format`: `IMAGE` (one JPEG), `CAROUSEL` (2-10 JPEGs), `REELS` (one .mp4/.mov) or `STORIES` (one
+  1080x1920 JPEG with no metadata, or one .mp4/.mov). `thumb_offset_ms` is for Reels only: the cover
+  frame, in milliseconds.
+- Stories: `caption` is `""`, `story_text` is `story_text.txt` exactly (what the frame says; `approve`
+  shows it), no `collaborators`, and `cover` points at `cover.jpg` for a video. Post id
+  `<Monday>-s<N>-<slug>`, e.g. `2026-11-30-s1-dm-for-customs`.
 - `publish_at` needs a time zone. The owner is in New York.
 - `collaborators`: handles without @, only once the hold covering them is answered.
 - Never list a file from `originals/`.
@@ -134,6 +156,9 @@ a phone.
    `~/Code/BWR-IG/ig.sh approve <post-id>`.
    To change a caption or time, the owner tells you. You update `item.json`, and they approve again.
 3. **Needs a decision.** Second FIXes, reviewer disagreements, anything a rule can't settle.
+   Stories get their own block after the posts: one line each with the kind, the file, the words in
+   the frame, the time and the approve line. Remind the owner to open the frame before approving:
+   what's in the picture is all that goes up.
 4. **Last week.** Three lines from the report: posts shipped against the floor, the best post by
    saves + shares, sessions and orders from Instagram.
 

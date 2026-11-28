@@ -105,6 +105,7 @@ tr.best td.r { color: var(--accent-text); font-weight: 700; }
 .proofs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 28px 20px; }
 .proof { display: grid; gap: 10px; align-content: start; min-width: 0; }
 .slides { position: relative; aspect-ratio: 4 / 5; max-width: 100%; background: var(--surface); overflow: hidden; }
+.slides.tall { aspect-ratio: 9 / 16; }
 .track { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .track::-webkit-scrollbar { display: none; }
 .track img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; display: block; }
@@ -487,16 +488,16 @@ tr.best td.r { color: var(--accent-text); font-weight: 700; }
     "failed": ["Failed", "bad"], "invalid": ["Needs a fix", "bad"],
     "changed since approval": ["Changed: approve again", "bad"]
   };
-  var FORMAT = { CAROUSEL: "Carousel", IMAGE: "Single", REELS: "Reel" };
+  var FORMAT = { CAROUSEL: "Carousel", IMAGE: "Single", REELS: "Reel", STORIES: "Story" };
   function proof(p, opts) {
     var card = el("article", "proof");
-    var slides = el("div", "slides");
+    var slides = el("div", p.format === "STORIES" ? "slides tall" : "slides");
     var track = el("div", "track"); track.tabIndex = 0; track.setAttribute("aria-label", (p.name || p.id) + " slides");
     (p.images || []).forEach(function (src, i) {
       if (typeof src !== "string" || src.indexOf("data:image/") !== 0) return;
       var im = el("img"); im.src = src; im.alt = (p.name || p.id) + ", slide " + (i + 1); im.loading = i ? "lazy" : "eager"; track.appendChild(im);
     });
-    if (!track.children.length) track.appendChild(el("div", "noimg", p.format === "REELS" ? "Reel: no cover frame saved" : "No preview"));
+    if (!track.children.length) track.appendChild(el("div", "noimg", p.format === "REELS" ? "Reel: no cover frame saved" : p.format === "STORIES" ? "Story: no preview frame saved" : "No preview"));
     slides.appendChild(track);
     var n = (p.images || []).length, dots = el("div", "dots");
     if (n > 1) {
@@ -546,7 +547,7 @@ tr.best td.r { color: var(--accent-text); font-weight: 700; }
       if (r.collaborators && r.collaborators.length) chips.push(["With @" + r.collaborators.join(", @"), ""]);
       var needs = r.state === "waiting for approval" || r.state === "changed since approval";
       g.appendChild(proof(r, {
-        title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-\d+-/, "").replace(/-/g, " ")),
+        title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-s?\d+-/, "").replace(/-/g, " ")),
         meta: when(r.publish_at, true),
         chips: chips,
         problems: (r.problems || []).concat(r.error ? [r.error] : []),

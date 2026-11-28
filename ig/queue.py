@@ -7,6 +7,10 @@ Layout, in IG/Manager/Queue/<post-id>/:
 
 The approval stores a fingerprint of the files, caption, format, time and collaborators. If anything
 changes after approval, the fingerprint no longer matches and the post is refused until re-approved.
+
+STORIES items are one 1080x1920 JPEG or one video, with no caption: Instagram's API takes none for a
+story, and it can't add stickers, links or mentions either, so every word goes in the frame itself.
+`story_text` records those words so the approval screen can show them.
 """
 import datetime as dt
 import getpass
@@ -19,7 +23,10 @@ from pathlib import Path
 
 from .http import ApiError
 
-FORMATS = ("IMAGE", "CAROUSEL", "REELS")
+FORMATS = ("IMAGE", "CAROUSEL", "REELS", "STORIES")
+VIDEO = (".mp4", ".mov")
+PHOTO = (".jpg", ".jpeg")
+STORY_SIZE = (1080, 1920)
 MAX_LATE = dt.timedelta(hours=6)  # a post more than this late (Mac asleep) waits for a new time
 
 
@@ -40,6 +47,35 @@ def sha256(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def jpeg_info(path):
+    """(width, height, has_exif) for a JPEG, read from its markers. Standard library only."""
+    width = height = None
+    exif = False
+    with open(path, "rb") as f:
+        if f.read(2) != b"\xff\xd8":
+            raise ValueError(f"{Path(path).name} is not a JPEG")
+        while True:
+            byte = f.read(1)
+            while byte == b"\xff":
+                byte = f.read(1)
+            if not byte:
+                break
+            marker = byte[0]
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                continue
+            if marker == 0xD9:
+                break
+            seg_len = int.from_bytes(f.read(2), "big")
+            body = f.read(seg_len - 2)
+            if marker == 0xE1 and body.startswith(b"Exif\x00"):
+                exif = True
+            if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+                height, width = int.from_bytes(body[1:3], "big"), int.from_bytes(body[3:5], "big")
+            if marker == 0xDA:  # image data starts; every header is behind us
+                break
+    return width, height, exif
 
 
 class Item:
@@ -89,11 +125,13 @@ class Item:
             problems.append("IMAGE takes exactly one file")
         if fmt == "CAROUSEL" and not 2 <= len(files) <= 10:
             problems.append("CAROUSEL takes 2 to 10 files")
-        if fmt == "REELS" and (len(files) != 1 or files[0].suffix.lower() not in (".mp4", ".mov")):
+        if fmt == "REELS" and (len(files) != 1 or files[0].suffix.lower() not in VIDEO):
             problems.append("REELS takes one .mp4 or .mov")
-        if fmt in ("IMAGE", "CAROUSEL") and any(p.suffix.lower() not in (".jpg", ".jpeg") for p in files):
+        if fmt in ("IMAGE", "CAROUSEL") and any(p.suffix.lower() not in PHOTO for p in files):
             problems.append("photo posts must be JPEG")
-        if not isinstance(d.get("caption"), str):
+        if fmt == "STORIES":
+            problems.extend(self._story_problems(files))
+        elif not isinstance(d.get("caption"), str):
             problems.append("caption missing (an empty string is allowed for no caption)")
         elif len(d["caption"]) > 2200:
             problems.append("caption is over Instagram's 2,200 characters")
@@ -104,6 +142,37 @@ class Item:
         if not d.get("review"):
             problems.append("no Brand QA review folder named (review)")
         return problems
+
+    def _story_problems(self, files):
+        d, problems = self.data, []
+        if len(files) != 1 or files[0].suffix.lower() not in PHOTO + VIDEO:
+            problems.append("STORIES takes one .jpg or one .mp4/.mov")
+        if d.get("caption"):
+            problems.append("stories have no caption on Instagram: put the words in the frame, "
+                            "record them in story_text, and leave caption empty")
+        if d.get("collaborators"):
+            problems.append("stories can't have collaborators; credit in the frame instead")
+        if not isinstance(d.get("story_text", ""), str):
+            problems.append("story_text must be text (an empty string for a frame with no words)")
+        if len(files) == 1 and files[0].suffix.lower() in PHOTO and files[0].exists():
+            try:
+                w, h, exif = jpeg_info(files[0])
+            except (OSError, ValueError) as e:
+                problems.append(str(e))
+            else:
+                if (w, h) != STORY_SIZE:
+                    problems.append(f"story frames are 1080x1920 ({files[0].name} is {w}x{h})")
+                if exif:
+                    problems.append(f"{files[0].name} still has EXIF metadata; export it without metadata")
+        if len(files) == 1 and files[0].suffix.lower() in VIDEO and files[0].exists():
+            if files[0].stat().st_size > 100 * 1024 * 1024:
+                problems.append(f"{files[0].name} is over the 100 MB Instagram takes for a story video")
+        return problems
+
+    @property
+    def is_video(self):
+        files = self.files()
+        return len(files) == 1 and files[0].suffix.lower() in VIDEO
 
     def fingerprint(self):
         d = self.data
@@ -148,13 +217,20 @@ def approve(item, stdin=sys.stdin, out=sys.stdout, ask=input):
     if problems:
         raise SystemExit("Can't approve " + item.id + ":\n  - " + "\n  - ".join(problems))
     d = item.data
+    caption = d.get("caption") or ""
     print(f"\n{item.id}\n  format:  {d['format']}\n  when:    {d['publish_at']}\n  review:  {d['review']}", file=out)
     if d.get("collaborators"):
         print(f"  collab:  {', '.join(d['collaborators'])}", file=out)
     print("  files:", file=out)
     for p in item.files():
         print(f"    {p}", file=out)
-    print("  caption:\n" + "\n".join("    | " + line for line in d["caption"].split("\n")), file=out)
+    if d["format"] == "STORIES":
+        words = d.get("story_text") or "(no words in the frame)"
+        print("  in the frame (stories have no caption):\n" + "\n".join("    | " + line for line in words.split("\n")),
+              file=out)
+        print("  Open the file and look at it before you approve: what's in the frame is what goes up.", file=out)
+    else:
+        print("  caption:\n" + "\n".join("    | " + line for line in caption.split("\n")), file=out)
     typed = ask(f"\nType the post id ({item.id}) to approve it, anything else to cancel: ").strip()
     if typed != item.id:
         print("Not approved.", file=out)
@@ -186,6 +262,7 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
         item.write_result(status="failed", error="invalid: " + "; ".join(item.validate()))
         return "failed"
     d, fmt = item.data, item.data["format"]
+    host = None
     item.write_result(status="publishing", started_at=now_utc().isoformat(timespec="seconds"))
     try:
         limit = graph.publishing_limit()
@@ -193,14 +270,17 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
         if quota is not None and limit.get("quota_usage", 0) >= quota:
             raise ApiError(f"Publishing limit reached ({limit.get('quota_usage')}/{quota} in 24 h)")
         collab = d.get("collaborators") or None
-        if fmt == "REELS":
+        if fmt == "STORIES" and item.is_video:
+            container, uri = graph.story_container_resumable()
+            item.write_result(container_id=container)
+            graph.upload_video(uri, str(item.files()[0]))
+        elif fmt == "REELS":
             container, uri = graph.reel_container_resumable(d["caption"], thumb_offset_ms=d.get("thumb_offset_ms"),
                                                             collaborators=collab)
             item.write_result(container_id=container)
             graph.upload_video(uri, str(item.files()[0]))
         else:
             urls = d.get("media_urls") or {}
-            host = None
             resolved = []
             for p in item.files():
                 url = urls.get(p.name)
@@ -209,7 +289,9 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
                     url = host.upload(str(p), alt=d.get("alt_text", ""))
                 resolved.append(url)
             item.write_result(media_urls=dict(zip([p.name for p in item.files()], resolved)))
-            if fmt == "IMAGE":
+            if fmt == "STORIES":
+                container = graph.story_container(image_url=resolved[0])
+            elif fmt == "IMAGE":
                 container = graph.image_container(resolved[0], caption=d["caption"], alt_text=d.get("alt_text"))
                 if collab:
                     raise ApiError("Collaborators are only supported here on carousels and Reels")
@@ -229,7 +311,7 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
                       published_at=info.get("timestamp") or now_utc().isoformat(timespec="seconds"))
     if posted_log is not None:
         _log_posted(posted_log, item, info.get("permalink"))
-    if fmt != "REELS" and host is not None and keep_hosted is False:
+    if host is not None and keep_hosted is False:
         try:
             item.write_result(hosted_files_deleted=host.cleanup())
         except (ApiError, OSError) as e:
@@ -239,7 +321,8 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
 
 def _log_posted(path, item, permalink):
     d = item.data
-    caption = d["caption"].replace("\n", " ").replace("|", "\\|")
+    text = d.get("caption") or (f"[story] {d['story_text']}" if d.get("story_text") else "")
+    caption = text.replace("\n", " ").replace("|", "\\|")
     folder = str(Path(d["files"][0]).expanduser().parent)
     row = f"| {now_utc():%Y-%m-%d} | {item.id} | {d['format']} | {folder} | {caption} | {permalink or ''} |\n"
     with open(path, "a") as f:
