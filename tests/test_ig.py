@@ -267,7 +267,56 @@ class ShopifyHostTest(unittest.TestCase):
         from ig.shopify_host import ShopifyHost
         with self.assertRaises(SystemExit) as e:
             ShopifyHost(Config(env={}, env_file="/nonexistent"))
+        self.assertIn("SHOPIFY_CLIENT_ID", str(e.exception))
         self.assertIn("SHOPIFY_ADMIN_TOKEN", str(e.exception))
+
+    def test_client_credentials_fetch_one_token(self):
+        from ig.shopify_host import ShopifyHost
+        seen = []
+
+        def oauth(m, u, d):
+            seen.append(d)
+            return 200, {"access_token": "shpat_fresh", "scope": "write_files,read_files", "expires_in": 86399}
+
+        def gql(m, u, d):
+            return 200, {"data": {"fileDelete": {"userErrors": [], "deletedFileIds": ["gid://File/1"]}}}
+
+        http = FakeHttp([(lambda m, u, d: u == "https://badwithoutreason.myshopify.com/admin/oauth/access_token", oauth),
+                         (lambda m, u, d: "graphql.json" in u, gql)])
+        c = Config(env={"SHOPIFY_STORE": "badwithoutreason", "SHOPIFY_CLIENT_ID": "cid",
+                        "SHOPIFY_CLIENT_SECRET": "csecret"}, env_file="/nonexistent")
+        host = ShopifyHost(c, http=http, sleep=lambda s: None)
+        self.assertEqual(http.calls, [])  # nothing is fetched until the first upload
+        host.uploaded = ["gid://File/1"]
+        host.cleanup()
+        host.uploaded = ["gid://File/1"]
+        host.cleanup()
+        self.assertEqual(len(seen), 1)  # token reused within the run
+        self.assertIn(b"grant_type=client_credentials", seen[0])
+        self.assertIn(b"client_secret=csecret", seen[0])
+        gql_calls = [x for x in http.calls if "graphql.json" in x[1]]
+        self.assertEqual(gql_calls[0][3]["X-Shopify-Access-Token"], "shpat_fresh")
+        self.assertIn("shpat_fresh", http.secrets)
+
+    def test_client_credentials_refused_hides_secret(self):
+        from ig.shopify_host import ShopifyHost
+        http = FakeHttp([(lambda m, u, d: "oauth/access_token" in u,
+                          (400, {"error": "invalid_client", "error_description": "bad csecret"}))])
+        http.secrets.append("csecret")
+        c = Config(env={"SHOPIFY_STORE": "https://badwithoutreason.myshopify.com/", "SHOPIFY_CLIENT_ID": "cid",
+                        "SHOPIFY_CLIENT_SECRET": "csecret"}, env_file="/nonexistent")
+        host = ShopifyHost(c, http=http, sleep=lambda s: None)
+        host.uploaded = ["gid://File/1"]
+        with self.assertRaises(ApiError) as e:
+            host.cleanup()
+        self.assertIn("HTTP 400", str(e.exception))
+        self.assertNotIn("csecret", str(e.exception))
+
+    def test_store_forms(self):
+        from ig.shopify_host import normalize_store
+        for v in ("badwithoutreason", "badwithoutreason.myshopify.com",
+                  "https://badwithoutreason.myshopify.com/admin"):
+            self.assertEqual(normalize_store(v), "badwithoutreason.myshopify.com")
 
 
 if __name__ == "__main__":

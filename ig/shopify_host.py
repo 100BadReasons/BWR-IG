@@ -1,14 +1,19 @@
 """Host slide images in Shopify Files, because Instagram's API only takes photos by public URL.
 
-Needs SHOPIFY_STORE (e.g. bad-without-reason.myshopify.com) and SHOPIFY_ADMIN_TOKEN from a custom app
-with only the write_files scope. Files uploaded here aren't shown on the storefront.
+Needs SHOPIFY_STORE (e.g. badwithoutreason.myshopify.com) and credentials for an app with the write_files
+scope, either:
+- SHOPIFY_CLIENT_ID and SHOPIFY_CLIENT_SECRET from a Dev Dashboard app installed on the store. A token is
+  requested with the client credentials grant when the first upload starts (it lasts about 24 hours); or
+- SHOPIFY_ADMIN_TOKEN from an older admin custom app (a fixed shpat_ token).
+Files uploaded here aren't shown on the storefront.
 """
 import json
 import mimetypes
 import os
 import time
+import urllib.parse
 
-from .http import ApiError, Http, multipart
+from .http import ApiError, Http, multipart, redact
 
 STAGE = """mutation($input:[StagedUploadInput!]!){stagedUploadsCreate(input:$input){
  stagedTargets{url resourceUrl parameters{name value}} userErrors{field message}}}"""
@@ -18,21 +23,58 @@ DELETE = """mutation($ids:[ID!]!){fileDelete(fileIds:$ids){deletedFileIds userEr
 POLL = """query($id:ID!){node(id:$id){... on MediaImage{fileStatus image{url}}}}"""
 
 
+def normalize_store(value):
+    """Accept 'badwithoutreason', 'badwithoutreason.myshopify.com' or a full https:// address."""
+    store = value.strip().removeprefix("https://").removeprefix("http://").split("/")[0]
+    return store if "." in store else f"{store}.myshopify.com"
+
+
 class ShopifyHost:
     def __init__(self, config, http=None, sleep=time.sleep):
-        store, token = config.shopify_store, config.shopify_token
-        if not store or not token:
+        store = config.shopify_store
+        self.client_id, self.client_secret = config.get("SHOPIFY_CLIENT_ID"), config.get("SHOPIFY_CLIENT_SECRET")
+        has_client = bool(self.client_id and self.client_secret)
+        if not store or not (config.shopify_token or has_client):
             raise SystemExit(
-                "Photo posts need image hosting. Add SHOPIFY_STORE and SHOPIFY_ADMIN_TOKEN to .env "
-                "(see README, 'Image hosting'), or put a public URL for each slide in the queue item."
+                "Photo posts need image hosting. Add SHOPIFY_STORE plus SHOPIFY_CLIENT_ID and "
+                "SHOPIFY_CLIENT_SECRET (or SHOPIFY_ADMIN_TOKEN) to .env (see README, 'Image hosting'), "
+                "or put a public URL for each slide in the queue item."
             )
-        self.endpoint = f"https://{store}/admin/api/{config.get('SHOPIFY_API_VERSION', '2025-10')}/graphql.json"
-        self.token = token
+        self.store = normalize_store(store)
+        self.endpoint = f"https://{self.store}/admin/api/{config.get('SHOPIFY_API_VERSION', '2025-10')}/graphql.json"
+        # A fixed admin token wins if both are set; otherwise one is fetched on first use.
+        self.token = config.shopify_token
         self.http = http or Http(secrets=config.secrets())
         self.sleep = sleep
         self.uploaded = []
 
+    def _fetch_token(self):
+        """Client credentials grant: trade the app's ID and secret for a short-lived admin token."""
+        body = urllib.parse.urlencode({"grant_type": "client_credentials", "client_id": self.client_id,
+                                       "client_secret": self.client_secret}).encode()
+        status, payload = self.http.send(
+            "POST", f"https://{self.store}/admin/oauth/access_token", body,
+            {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+        )
+        try:
+            parsed = json.loads(payload or b"{}")
+        except ValueError:
+            parsed = {}
+        token = parsed.get("access_token") if isinstance(parsed, dict) else None
+        if status >= 300 or not token:
+            detail = ""
+            if isinstance(parsed, dict):
+                detail = parsed.get("error_description") or parsed.get("error") or parsed.get("errors") or ""
+            raise ApiError(redact(
+                f"Shopify refused the app's client ID and secret (HTTP {status}{', ' + str(detail) if detail else ''}). "
+                "Check SHOPIFY_CLIENT_ID, SHOPIFY_CLIENT_SECRET and SHOPIFY_STORE, and that the app is installed "
+                "on the store with the write_files scope.", self.http.secrets), status=status)
+        self.http.secrets.append(token)
+        return token
+
     def _gql(self, query, variables):
+        if not self.token:
+            self.token = self._fetch_token()
         res = self.http.request(
             "POST", self.endpoint,
             raw_body=json.dumps({"query": query, "variables": variables}).encode(),
