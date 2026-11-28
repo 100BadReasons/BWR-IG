@@ -90,13 +90,21 @@ Instagram's API only takes photos from a public link. Just before a photo or car
 the publisher uploads its slides to Shopify Files. They don't appear on the storefront, and it deletes
 them once the post is live. Set `SHOPIFY_KEEP_FILES=1` to keep them. Reels upload straight from the Mac.
 
-One-time setup, about 5 minutes:
-1. Shopify admin → **Settings → Apps and sales channels → Develop apps** → **Create an app**. Name it
-   "BWR Instagram publisher".
-2. **Configuration → Admin API integration → Configure**. Tick **only** `write_files` (it includes
-   `read_files`). Save.
-3. **API credentials → Install app**, then reveal the **Admin API access token** once and copy it.
-4. In `.env`, set `SHOPIFY_ADMIN_TOKEN=<that token>` and `SHOPIFY_STORE=<your-store>.myshopify.com`.
+One-time setup, about 5 minutes (Shopify's Dev Dashboard; the old "Develop apps" custom apps are gone):
+1. Shopify admin → **Settings → Apps → Develop apps → Build apps in Dev Dashboard** → **Create app**
+   (ours is "Post Photos").
+2. **Versions → Create version**. Under **Scopes**, click **Select from list**, search "files" and tick
+   `write_files` (Shopify adds `read_files` with it). **Release** the version.
+3. Install the app on the store.
+4. From the app's **Settings**, put these in `.env` (never in chat):
+   ```
+   SHOPIFY_STORE=badwithoutreason.myshopify.com
+   SHOPIFY_CLIENT_ID=<client id>
+   SHOPIFY_CLIENT_SECRET=<client secret>
+   ```
+The publisher trades the ID and secret for a short-lived admin token at the start of each upload run,
+so there's nothing to refresh. A fixed `SHOPIFY_ADMIN_TOKEN` from an older custom app still works and
+is used instead if it's set.
 
 ### Turn the publisher on
 
