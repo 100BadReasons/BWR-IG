@@ -127,8 +127,11 @@ class QueueTest(unittest.TestCase):
     def test_wrong_id_typed_does_not_approve(self):
         it = make_item(self.tmp)
         import os
-        os.environ.pop("CLAUDECODE", None)
-        self.assertFalse(queue.approve(it, stdin=TTY(), out=io.StringIO(), ask=lambda _: "yes"))
+        saved = {k: os.environ.pop(k) for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT") if k in os.environ}
+        try:
+            self.assertFalse(queue.approve(it, stdin=TTY(), out=io.StringIO(), ask=lambda _: "yes"))
+        finally:
+            os.environ.update(saved)
         self.assertIsNone(it.approval())
 
     def test_states_and_change_after_approval(self):
