@@ -368,11 +368,15 @@ class DashboardTest(unittest.TestCase):
         orig = dashboard.preview_data_uri
         dashboard.preview_data_uri = lambda p, px=540: seen.append(Path(p)) or orig(p, px)
         try:
-            data = dashboard.build_data(self.mgr, self.posts)
+            data = dashboard.build_data(self.mgr, self.posts,
+                                        now=dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc))
+            in_progress = dashboard.build_data(self.mgr, self.posts,
+                                               now=dt.datetime(2026, 11, 28, tzinfo=dt.timezone.utc))
         finally:
             dashboard.preview_data_uri = orig
         self.assertFalse(any("originals" in p.parts for p in seen))
         self.assertEqual([w["followers"] for w in data["weeks"]], [920, 932])
+        self.assertEqual(in_progress["weeks"], [])  # a week that isn't over yet is left out
         self.assertEqual(data["weeks"][-1]["views"], 30)
         self.assertEqual((data["weeks"][-1]["follows"], data["weeks"][-1]["unfollows"]), (9, 3))
         self.assertEqual(len(data["posts"]), 1)  # same post in two pulls: the later pull wins
