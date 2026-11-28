@@ -281,7 +281,8 @@ def load_built_posts(posts_dir, holds, skip_folders):
 def build_data(manager_dir, posts_dir, now=None):
     manager_dir, now = Path(manager_dir), now or dt.datetime.now(dt.timezone.utc)
     raw = manager_dir / "Reports" / "raw"
-    weeks = load_weeks(raw)
+    # a week still in progress would read as a bad week: leave it out until it's over
+    weeks = [w for w in load_weeks(raw) if not w.get("until") or dt.datetime.fromisoformat(w["until"]) <= now]
     holds = load_holds(manager_dir / "holds.md")
     queue_rows = load_queue(manager_dir / "Queue")
     skip = posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
