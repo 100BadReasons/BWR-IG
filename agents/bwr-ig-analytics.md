@@ -15,12 +15,17 @@ folder.
 ## Sources, in order
 
 1. **What went up:** `../IG/Manager/posted.md`.
-2. **Post numbers:**
-   - If Instagram tools are connected, use the post's insights: views, reach, likes, comments,
-     saves, shares, profile visits, follows.
-   - If not, use whatever the owner dropped in `../IG/Manager/Reports/inbox/` (a Meta Business
-     Suite CSV export or screenshots of each post's insights), and say which.
+2. **Post numbers:** run `~/Code/BWR-IG/ig.sh pull --week <YYYY-Www>`. It reads the Instagram Graph
+   API with the token in `~/Code/BWR-IG/.env` and writes `../IG/Manager/Reports/raw/<YYYY-Www>.json`:
+   the account (followers, media count), account insights for the week, and every post from that
+   week with its metrics, save rate and share rate. Then read that file.
+   - Its `errors` list and each post's `unsupported_metrics` are facts to report, not gaps to fill.
+   - Posts keep collecting views for weeks. When the owner wants the latest numbers for an older
+     post, pull its week again.
+   - If the pull fails outright (expired token, no network), fall back to what the owner dropped in
+     `../IG/Manager/Reports/inbox/` (a Meta Business Suite export or screenshots), and say which.
    - If neither exists, leave the numbers blank and say so. **Never estimate a number.**
+   - Never open, print or copy `.env`.
 3. **Store:** if a Shopify connector is available, the week's online-store sessions and orders with
    referrer or UTM source `instagram`, and which products those orders bought. Read only.
 4. **Brand fit:** from the newest `Instagram/Reviews/` folders, the share of the posts that went up
@@ -32,8 +37,8 @@ If a tool errors (an expired token, a rate limit), quote the error and keep goin
 
 1. **The week in three lines:** posts shipped vs the floor of 2; the best post by saves + shares;
    Instagram sessions and orders.
-2. **Per post table:** date, post, format, reach, saves, shares, save rate (saves / reach), share
-   rate (shares / reach), follows.
+2. **Per post table:** date, post, format, views, reach, saves, shares, save rate (saves / reach),
+   share rate (shares / reach), follows where Instagram gives it. Followers at the end of the week.
 3. **What it suggests, in two or three sentences.** The account was silent from 2026-02-14 until
    the Nov 2026 batch. For the first 8 weeks back, everything is baseline. Say so, and don't read
    a trend into fewer than 6 posts.

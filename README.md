@@ -1,8 +1,8 @@
 # BWR-IG
 
-Agents that run the Bad Without Reason Instagram (@badwithoutreason). Phase 1 of the design in
-the "BWR Instagram manager: design review" doc: one manager playbook and three subagents. They plan
-and build posts and report on them. **They never publish, and they never clear a HOLD.** You do both.
+Agents and tools that run the Bad Without Reason Instagram (@badwithoutreason): one manager playbook,
+three subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
+**Nothing goes up unless you approved that exact post in Terminal, and agents never clear a HOLD.**
 
 ## What's here
 
@@ -13,7 +13,9 @@ and build posts and report on them. **They never publish, and they never clear a
 | `agents/bwr-ig-brand-qa.md` | The gate. Runs `bwr-visual-review` on a batch and returns PASS / FIX / CUT per post. |
 | `agents/bwr-ig-analytics.md` | Weekly report: what went up, what it did, and what Instagram sent to the Shopify store. Read-only. |
 | `workspace/` | Starter copies of the manager's working files. `install.sh` puts them in `IG/Manager/`. |
-| `mcp.example.json` | Where the Instagram connection would go. Not active yet. |
+| `ig/`, `ig.sh` | The Instagram tools (Python standard library only, nothing to install). |
+| `scheduler/` | The publisher that runs every 10 minutes on the Mac. |
+| `tests/` | `python3 -m unittest discover -s tests -t .` (no network; the API is faked). |
 
 The manager is a skill, not a subagent, because in Claude Code a subagent can't start other
 subagents. The main session plays manager and delegates.
@@ -54,13 +56,71 @@ Run it again after pulling changes. It's safe to repeat.
 |---|---|
 | Monday | `/bwr-ig-manager weekly`: the analytics report, the open holds, what's ready to post |
 | Mid-week | `/bwr-ig-manager build <batch>`: content builds, Brand QA reviews, `bwr-voice` writes captions |
-| Thursday | The manager writes one approval brief to `IG/Manager/Approvals/`. You answer it. |
-| Through the week | You post what you approved, then tell the manager (`/bwr-ig-manager posted <post>`) |
+| Thursday | The manager queues the ready posts and writes one approval brief to `IG/Manager/Approvals/`. |
+| When you've read it | You approve each post in Terminal: `~/Code/BWR-IG/ig.sh approve <post-id>` |
+| At each post's time | The publisher posts it, logs the link in `posted.md`, and deletes its slides from Shopify Files |
+
+## Instagram tools (`ig.sh`)
+
+Everything reads `.env` in this folder (copy `.env.example`). It holds `IG_ACCESS_TOKEN` and
+`IG_BUSINESS_ACCOUNT_ID`, plus the Shopify values below. It is never committed, and the tools never
+print the token.
+
+| Command | What it does |
+|---|---|
+| `./ig.sh whoami` | Checks the token: account name, followers, post count |
+| `./ig.sh pull [--week 2026-W48]` | Pulls a week's stats into `IG/Manager/Reports/raw/<week>.json` (default: last week) |
+| `./ig.sh queue` / `queue check` | Lists the publish queue and each post's state, or what's wrong with it |
+| `./ig.sh approve <post-id>` | **You, in Terminal.** Shows the files and caption; type the id to approve |
+| `./ig.sh revoke <post-id>` | Withdraws an approval |
+| `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
+| `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |
+
+### How approval works
+
+- The manager writes `IG/Manager/Queue/<post-id>/item.json`: the files, caption, time and the Brand QA review.
+- `approve` only works when typed by a person in a real terminal. It refuses inside Claude.
+- It records a fingerprint of the files, caption, time and collaborators. If any of them changes
+  afterwards, the post won't go up until you approve it again.
+- After posting, `result.json` holds the link (or the error). A failed post is never retried on its own.
+
+### Image hosting (Shopify Files)
+
+Instagram's API only takes photos from a public link. Just before a photo or carousel post goes up,
+the publisher uploads its slides to Shopify Files. They don't appear on the storefront, and it deletes
+them once the post is live. Set `SHOPIFY_KEEP_FILES=1` to keep them. Reels upload straight from the Mac.
+
+One-time setup, about 5 minutes:
+1. Shopify admin → **Settings → Apps and sales channels → Develop apps** → **Create an app**. Name it
+   "BWR Instagram publisher".
+2. **Configuration → Admin API integration → Configure**. Tick **only** `write_files` (it includes
+   `read_files`). Save.
+3. **API credentials → Install app**, then reveal the **Admin API access token** once and copy it.
+4. In `.env`, set `SHOPIFY_ADMIN_TOKEN=<that token>` and `SHOPIFY_STORE=<your-store>.myshopify.com`.
+
+### Turn the publisher on
+
+```
+./scheduler/install-scheduler.sh        # on: checks every 10 minutes while the Mac is awake
+./scheduler/install-scheduler.sh --off  # off
+```
+
+It posts only when the Mac is awake and online. A post that comes due while it's asleep goes up at the
+next check after it wakes, unless it's more than 6 hours late. Then it waits for you to set a new time
+and approve it again. The log is `scheduler/publisher.log`.
+
+### Extra lock (recommended)
+
+So no Claude session can write an approval file by hand, add a deny rule in Claude Code
+(`/permissions`, or `Brand DNA/.claude/settings.json`):
+
+```json
+{ "permissions": { "deny": ["Write(**/Queue/*/approval.json)", "Edit(**/Queue/*/approval.json)"] } }
+```
 
 ## Not built yet
 
-- **Phase 2:** a Motion agent that hands Reel briefs to `bwr-motion`; Community (custom-order DMs,
-  the Tagged tab, UGC to stories); Growth (the brand book's competitor list, experiments).
-- **Phase 3:** Ads, with every ad created paused.
-- **Posting through the API.** That needs a Meta app and a long-lived token for the business account
-  (see `mcp.example.json`). Until then, you post by hand from the approved folder.
+- A Motion agent that hands Reel briefs to `bwr-motion`; Community (custom-order DMs, the Tagged tab,
+  UGC to stories); Growth (the brand book's competitor list, experiments).
+- Ads, with every ad created paused.
+- Stories through the API.
