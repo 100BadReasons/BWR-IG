@@ -288,7 +288,7 @@ def load_built_posts(posts_dir, holds, skip_folders):
             cap = post / "caption.txt"
             num, _, name = post.name.partition(" ")
             out.append({
-                "batch": batch.name, "number": int(num), "name": name, "format": fmt,
+                "batch": batch.name, "number": int(num), "name": name, "format": fmt, "folder": str(post),
                 "caption": cap.read_text().strip() if cap.exists() else "",
                 "slides": [p.name for p in (slides if fmt != "REELS" else [reel])],
                 "holds": holds_for(_key(post.name), holds),

@@ -167,6 +167,11 @@ a.ig-tile { display: block; }
 .ig-cap.likes { font-weight: 600; margin-bottom: 4px; }
 .ig-media .ig-count svg { width: 16px; height: 16px; }
 .ig-when a { color: inherit; text-decoration: none; }
+.folder-btn { color: inherit; }
+.folder-btn:hover { color: var(--accent-text); }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 20px); z-index: 20;
+  max-width: min(92vw, 520px); background: var(--fg); color: var(--bg); font: 600 13px/1.4 var(--font); padding: 10px 14px;
+  overflow-wrap: anywhere; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .ig-after { color: var(--ig-muted); font-size: 12.5px; text-align: center; padding-block: 14px 18px; }
 .ig-empty { padding: 28px 14px; color: var(--ig-muted); text-align: center; font-size: 13px; }
 .ig-post { border-bottom: 1px solid var(--ig-line); padding-bottom: 12px; }
@@ -559,11 +564,30 @@ a.ig-tile { display: block; }
     heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3s-7.6-4.5-9.1-9.2C1.9 7.9 3.9 4.8 7.1 4.8c2 0 3.3 1.1 4.9 3 1.6-1.9 2.9-3 4.9-3 3.2 0 5.2 3.1 4.2 6.3-1.5 4.7-9.1 9.2-9.1 9.2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     comment: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.6a8.4 8.4 0 0 1-12.2 7.5L3.5 20.5l1.4-4.6a8.4 8.4 0 1 1 15.6-4.3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     share: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3.5 10.6 13.4M21 3.5l-6.1 17-4.3-7.1L3.5 9.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
+    folder: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.2a1.9 1.9 0 0 1 1.9-1.9h4.2l2.1 2.3h6.9a1.9 1.9 0 0 1 1.9 1.9v8.4a1.9 1.9 0 0 1-1.9 1.9H5.4a1.9 1.9 0 0 1-1.9-1.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>',
     save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20.5 12 14.6l-7 5.9V4.5a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'
   };
   function svgEl(tag, cls, icon) { var n = el(tag, cls); n.innerHTML = ICON[icon]; return n; }  // constant markup only
   function img(src, cls, alt) {
     var i = el("img", cls); if (typeof src === "string" && src.indexOf("data:image/") === 0) i.src = src; i.alt = alt || ""; return i;
+  }
+  // A web page can't open Finder, so the folder icon copies the folder's path and says where to paste it.
+  var toast = el("div", "toast"); toast.setAttribute("role", "status"); toast.hidden = true; document.body.appendChild(toast);
+  var toastTimer;
+  function say(msg) {
+    toast.textContent = msg; toast.hidden = false; clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.hidden = true; }, 6000);
+  }
+  function folderButton(path, title) {
+    var b = svgEl("button", "folder-btn", "folder"); b.type = "button";
+    b.setAttribute("aria-label", "Copy the folder path for " + title); b.title = path;
+    var short = path.replace(/^.*\/Bad Without Reason\//, "");
+    b.addEventListener("click", function () {
+      var ok = function () { say("Copied the path to " + short + ". On the Mac: Finder, Go to Folder (\u21e7\u2318G), paste."); };
+      var no = function () { say("Folder: " + path); };
+      try { navigator.clipboard.writeText(path).then(ok, no); } catch (e) { no(); }
+    });
+    return b;
   }
   function copyCmd(cmd) {
     var c = el("div", "cmd"), code = el("code", null, cmd), b = el("button", null, "Copy");
@@ -583,13 +607,14 @@ a.ig-tile { display: block; }
     var queued = (D.queue || []).filter(function (r) { return r.state !== "published"; })
       .sort(function (a, b) { return (b.publish_at || "") < (a.publish_at || "") ? -1 : 1; });
     var items = built.map(function (p) {
-      return { title: p.name, format: p.format, images: p.images || [], caption: p.caption, slides: p.slides,
+      return { title: p.name, format: p.format, images: p.images || [], caption: p.caption, slides: p.slides, folder: p.folder,
         tag: p.holds && p.holds.length ? ["Hold", "hold"] : ["Not queued", ""], holds: p.holds || [],
         when: "Not queued · batch " + p.batch + " #" + p.number, cmd: null, problems: [] };
     }).concat(queued.map(function (r) {
       var st = STATE[r.state] || [r.state, r.state.indexOf("missed") === 0 ? "bad" : ""];
       var needs = r.state === "waiting for approval" || r.state === "changed since approval";
       return { title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-\d+-/, "").replace(/-/g, " ")), format: r.format, images: r.images || [],
+        folder: (r.folders || [])[0],
         caption: r.caption, slides: r.slides, tag: st, holds: [], when: "Scheduled " + when(r.publish_at, true),
         cmd: needs ? "~/Code/BWR-IG/ig.sh approve " + r.id : null, problems: (r.problems || []).concat(r.error ? [r.error] : []),
         collab: r.collaborators || [] };
@@ -681,6 +706,7 @@ a.ig-tile { display: block; }
       media.appendChild(track); art.appendChild(media);
       var actions = el("div", "ig-actions ig-pad"), left = el("div", "l");
       ["heart", "comment", "share"].forEach(function (k) { left.appendChild(svgEl("span", null, k)); });
+      if (p.folder) left.appendChild(folderButton(p.folder, p.title));
       actions.appendChild(left); actions.appendChild(svgEl("span", null, "save"));
       var n = p.images.length;
       if (n > 1) {
