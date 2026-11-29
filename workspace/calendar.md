@@ -9,3 +9,11 @@ reverse of how it should read.
 | | | | | |
 
 Status: planned · approved · posted · pulled (and why)
+
+## Stories
+
+3 to 5 a week, drafted by `bwr-ig-stories` (`/bwr-ig-manager stories`). They don't count toward the floor.
+
+| Week of | Day | Story | Kind | Folder | Status |
+|---|---|---|---|---|---|
+| | | | | | |

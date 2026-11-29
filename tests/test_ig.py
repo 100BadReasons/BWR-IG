@@ -420,3 +420,146 @@ class StoriesTest(unittest.TestCase):
         self.assertEqual(saved["navigation"], {"tap_forward": 40, "tap_exit": 10})
         later = now + dt.timedelta(minutes=10)
         self.assertIsNone(insights.capture_stories(g, tmp, min_interval_s=3600, now=later))
+
+
+def jpeg_bytes(w=1080, h=1920, exif=False):
+    """The markers of a JPEG: enough for the queue's size and metadata check."""
+    out = b"\xff\xd8"
+    if exif:
+        body = b"Exif\x00\x00" + b"\x00" * 10
+        out += b"\xff\xe1" + (len(body) + 2).to_bytes(2, "big") + body
+    sof = b"\x08" + h.to_bytes(2, "big") + w.to_bytes(2, "big") + b"\x03" + b"\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    out += b"\xff\xc0" + (len(sof) + 2).to_bytes(2, "big") + sof
+    sos = b"\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00"
+    out += b"\xff\xda" + (len(sos) + 2).to_bytes(2, "big") + sos + b"\x12\x34\xff\x00\x56" + b"\xff\xd9"
+    return out
+
+
+def make_story(root, name="story.jpg", data=None, **fields):
+    folder = root / "Queue" / "2026-11-30-s1-dm-for-customs"
+    folder.mkdir(parents=True)
+    f = root / name
+    f.write_bytes(data if data is not None else jpeg_bytes())
+    item = {"format": "STORIES", "files": [str(f)], "caption": "", "story_text": "DM for customs",
+            "publish_at": "2026-12-01T18:00:00-05:00", "review": "Instagram/Reviews/2026-11-29"}
+    item.update(fields)
+    (folder / "item.json").write_text(json.dumps(item))
+    return queue.Item(folder)
+
+
+class StoryQueueTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def test_jpeg_info(self):
+        f = self.tmp / "a.jpg"
+        f.write_bytes(jpeg_bytes(1080, 1350, exif=True))
+        self.assertEqual(queue.jpeg_info(f), (1080, 1350, True))
+        f.write_bytes(b"GIF89a")
+        with self.assertRaises(ValueError):
+            queue.jpeg_info(f)
+
+    def test_valid_story(self):
+        self.assertEqual(make_story(self.tmp).validate(), [])
+
+    def test_caption_missing_is_fine_for_stories(self):
+        it = make_story(self.tmp)
+        del it.data["caption"]
+        self.assertEqual(it.validate(), [])
+
+    def test_story_problems(self):
+        it = make_story(self.tmp, data=jpeg_bytes(1080, 1350, exif=True), caption="DM for customs",
+                        collaborators=["someone"])
+        problems = " ".join(it.validate())
+        for words in ("1080x1920", "EXIF", "no caption", "collaborators"):
+            self.assertIn(words, problems)
+
+    def test_story_takes_one_file(self):
+        it = make_story(self.tmp)
+        it.data["files"] = it.data["files"] * 2
+        self.assertIn("one .jpg", " ".join(it.validate()))
+        it.data["files"] = [str(self.tmp / "originals" / "x.jpg")]
+        self.assertIn("originals", " ".join(it.validate()))
+
+    def test_approve_shows_the_words_in_the_frame(self):
+        import os
+        it = make_story(self.tmp)
+        out = io.StringIO()
+        saved = {k: os.environ.pop(k) for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT") if k in os.environ}
+        try:
+            self.assertTrue(queue.approve(it, stdin=TTY(), out=out, ask=lambda _: it.id))
+        finally:
+            os.environ.update(saved)
+        self.assertIn("DM for customs", out.getvalue())
+        self.assertIn("no caption", out.getvalue())
+        self.assertEqual(it.state(dt.datetime(2026, 12, 2, 0, tzinfo=dt.timezone.utc)), "due")
+
+    def test_still_refused_inside_claude(self):
+        import os
+        it = make_story(self.tmp)
+        os.environ["CLAUDE_CODE_ENTRYPOINT"] = "cli"
+        try:
+            with self.assertRaises(SystemExit):
+                queue.approve(it, stdin=TTY(), out=io.StringIO(), ask=lambda _: it.id)
+        finally:
+            del os.environ["CLAUDE_CODE_ENTRYPOINT"]
+        self.assertIsNone(it.approval())
+
+    def _graph(self):
+        return QueueTest._graph(self)
+
+    def test_unapproved_story_never_publishes(self):
+        it = make_story(self.tmp)
+        g, http = self._graph()
+        self.assertEqual(queue.publish(it, g, lambda: None, at=dt.datetime(2026, 12, 2, 0, tzinfo=dt.timezone.utc)),
+                         "waiting for approval")
+        self.assertEqual(http.calls, [])
+
+    def test_publish_photo_story(self):
+        it = make_story(self.tmp)
+        approve(it)
+
+        class Host:
+            cleaned = False
+
+            def upload(self, path, alt=""):
+                return "https://cdn.shopify.com/story.jpg"
+
+            def cleanup(self):
+                Host.cleaned = True
+                return ["gid://1"]
+
+        g, http = self._graph()
+        log = self.tmp / "posted.md"
+        at = dt.datetime(2026, 12, 2, 0, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: Host(), posted_log=log, at=at), "published")
+        create = [c for c in http.calls if c[0] == "POST" and c[1].endswith("/1784/media")]
+        self.assertEqual(len(create), 1)
+        body = create[0][2].decode()
+        self.assertIn("media_type=STORIES", body)
+        self.assertIn("image_url=https%3A%2F%2Fcdn.shopify.com%2Fstory.jpg", body)
+        self.assertNotIn("caption", body)
+        self.assertTrue(Host.cleaned)
+        self.assertIn("| STORIES |", log.read_text())
+        self.assertIn("[story] DM for customs", log.read_text())
+
+    def test_publish_video_story_uploads_from_the_mac(self):
+        it = make_story(self.tmp, name="story.mp4", data=b"mp4bytes", story_text="")
+        approve(it)
+        g, http = self._graph()
+        at = dt.datetime(2026, 12, 2, 0, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: self.fail("no hosting for video"), at=at), "published")
+        body = [c for c in http.calls if c[0] == "POST" and c[1].endswith("/1784/media")][0][2].decode()
+        self.assertIn("media_type=STORIES", body)
+        self.assertIn("upload_type=resumable", body)
+        up = [c for c in http.calls if "rupload" in c[1]][0]
+        self.assertEqual(up[3]["Authorization"], f"OAuth {TOKEN}")
+        self.assertEqual(up[2], b"mp4bytes")
+
+    def test_dashboard_shows_story_words(self):
+        from ig import dashboard
+        mgr = self.tmp
+        make_story(mgr)
+        rows = dashboard.load_queue(mgr / "Queue")
+        self.assertEqual((rows[0]["format"], rows[0]["caption"], rows[0]["state"]),
+                         ("STORIES", "DM for customs", "waiting for approval"))
