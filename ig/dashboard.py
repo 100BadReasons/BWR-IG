@@ -7,6 +7,7 @@ numbers and previews; approving still happens in Terminal.
 Inputs (all optional; a missing one becomes an empty state on the page):
   IG/Manager/Reports/raw/<week>.json      from `ig.sh pull`
   IG/Manager/Reports/raw/stories/*.json   from `ig.sh stories`
+  IG/Manager/Reports/raw/grid/            from `ig.sh grid`: the live posts, for the profile view
   IG/Manager/Reports/raw/shopify.json     written by the analytics agent from the Shopify connector
   IG/Manager/Queue/<post-id>/             the publish queue
   IG/Manager/holds.md, posted.md
@@ -27,6 +28,7 @@ from . import queue as q
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "dashboard_template.html"
+AVATAR = HERE / "assets" / "avatar.jpg"  # the account's profile picture, for the Instagram-style panel
 PREVIEW_PX = 540
 NEW_YORK = "America/New_York"
 
@@ -112,7 +114,8 @@ def load_weeks(raw_dir):
             "week": rep["week"], "since": rep.get("since"), "until": rep.get("until"),
             "pulled_at": rep.get("pulled_at"),
             "followers": acct.get("followers_count"), "media_count": acct.get("media_count"),
-            "username": acct.get("username"),
+            "username": acct.get("username"), "following": acct.get("follows_count"),
+            "name": acct.get("name"), "biography": acct.get("biography"), "website": acct.get("website"),
             "reach": _num(ai.get("reach")), "views": _num(ai.get("views")),
             "profile_views": _num(ai.get("profile_views")), "website_clicks": _num(ai.get("website_clicks")),
             "accounts_engaged": _num(ai.get("accounts_engaged")),
@@ -177,6 +180,21 @@ def load_stories(stories_dir, limit=30):
     return rows[:limit]
 
 
+def load_grid(grid_dir, px=360):
+    data = _read_json(Path(grid_dir) / "grid.json") or {}
+    rows = []
+    for m in data.get("media") or []:
+        image = Path(grid_dir) / m["image"] if m.get("image") else None
+        rows.append({
+            "id": m.get("id"), "timestamp": m.get("timestamp"), "permalink": m.get("permalink"),
+            "type": "REELS" if m.get("media_product_type") == "REELS" else m.get("media_type"),
+            "likes": m.get("like_count"), "comments": m.get("comments_count"),
+            "caption": m.get("caption") or "",
+            "image": preview_data_uri(image, px=px) if image else None,
+        })
+    return {"pulled_at": data.get("pulled_at"), "media": rows}
+
+
 # -- queue, holds, built posts ---------------------------------------------------------------------
 def load_holds(path):
     text = Path(path).read_text() if Path(path).exists() else ""
@@ -188,7 +206,9 @@ def load_holds(path):
             continue
         question = cells[1].replace("**", "")
         title, _, rest = question.partition(".")
-        holds.append({"id": cells[0], "title": title.strip(), "question": rest.strip() or question,
+        if not rest.strip():  # no lead-in sentence: the whole question is the title
+            title, rest = question, ""
+        holds.append({"id": cells[0], "title": title.strip(), "question": rest.strip(),
                       "blocks": cells[2], "raised": cells[3] if len(cells) > 3 else ""})
     return holds
 
@@ -269,7 +289,7 @@ def load_built_posts(posts_dir, holds, skip_folders):
             cap = post / "caption.txt"
             num, _, name = post.name.partition(" ")
             out.append({
-                "batch": batch.name, "number": int(num), "name": name, "format": fmt,
+                "batch": batch.name, "number": int(num), "name": name, "format": fmt, "folder": str(post),
                 "caption": cap.read_text().strip() if cap.exists() else "",
                 "slides": [p.name for p in (slides if fmt != "REELS" else [reel])],
                 "holds": holds_for(_key(post.name), holds),
@@ -282,7 +302,8 @@ def load_built_posts(posts_dir, holds, skip_folders):
 def build_data(manager_dir, posts_dir, now=None):
     manager_dir, now = Path(manager_dir), now or dt.datetime.now(dt.timezone.utc)
     raw = manager_dir / "Reports" / "raw"
-    weeks = load_weeks(raw)
+    # a week still in progress would read as a bad week: leave it out until it's over
+    weeks = [w for w in load_weeks(raw) if not w.get("until") or dt.datetime.fromisoformat(w["until"]) <= now]
     holds = load_holds(manager_dir / "holds.md")
     queue_rows = load_queue(manager_dir / "Queue")
     skip = posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
@@ -290,12 +311,14 @@ def build_data(manager_dir, posts_dir, now=None):
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "timezone": NEW_YORK,
-        "account": {k: (latest or {}).get(k) for k in ("username", "followers", "media_count")},
+        "account": {k: (latest or {}).get(k) for k in ("username", "followers", "following", "media_count",
+                                                        "name", "biography", "website")},
         "weeks": [{k: v for k, v in w.items() if k not in ("media", "demographics", "errors")} for w in weeks],
         "errors": (latest or {}).get("errors", []),
         "demographics": (latest or {}).get("demographics", {}),
         "posts": collect_posts(weeks),
         "stories": load_stories(raw / "stories"),
+        "grid": load_grid(raw / "grid"),
         "store": _read_json(raw / "shopify.json"),
         "queue": queue_rows,
         "built": load_built_posts(posts_dir, holds, skip),
@@ -306,7 +329,8 @@ def build_data(manager_dir, posts_dir, now=None):
 def render(data):
     html = TEMPLATE.read_text()
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    return html.replace("/*__DATA__*/null", blob)
+    avatar = "data:image/jpeg;base64," + base64.b64encode(AVATAR.read_bytes()).decode()
+    return html.replace("/*__DATA__*/null", blob).replace("__AVATAR_URI__", avatar)
 
 
 def write(manager_dir, posts_dir, out_path, now=None):

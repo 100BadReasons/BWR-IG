@@ -1,6 +1,6 @@
 """`./ig.sh <command>`: the BWR Instagram tools.
 
-Read-only:   whoami, pull, stories, limit, queue list, queue check, dashboard
+Read-only:   whoami, pull, stories, grid, limit, queue list, queue check, dashboard
 Kendall only (needs a real terminal): approve, revoke
 Publisher:   publish-due (run by the scheduler; posts only approved, unchanged, due items)
 """
@@ -45,6 +45,13 @@ def cmd_stories(cfg, args):
         print("Stories: captured recently, skipped.")
     else:
         print(f"Stories: saved {saved} live stor{'y' if saved == 1 else 'ies'}.")
+
+
+def cmd_grid(cfg, args):
+    n, errors = insights.save_grid(Graph(cfg), cfg.manager_dir, limit=args.limit)
+    print(f"Grid: saved {n} posts, {len(errors)} errors -> {cfg.manager_dir / 'Reports/raw/grid'}")
+    for e in errors:
+        print(f"  ! {e['what']}: {e['error']}")
 
 
 def cmd_dashboard(cfg, args):
@@ -117,6 +124,8 @@ def main(argv=None):
     st = sub.add_parser("stories", help="save the numbers of stories that are up now (they vanish after 24 h)")
     st.add_argument("--min-interval", type=int, default=0, metavar="SECONDS",
                     help="skip if the last capture is more recent than this")
+    gr = sub.add_parser("grid", help="save the newest posts and their cover images for the dashboard")
+    gr.add_argument("--limit", type=int, default=60)
     db = sub.add_parser("dashboard", help="build the dashboard page from local files (no API calls)")
     db.add_argument("--out", help="where to write the page (default: IG/Manager/Dashboard/index.html)")
     db.add_argument("--posts", help="the Brand DNA Instagram/Posts folder (default: next to IG/Manager)")
@@ -131,7 +140,8 @@ def main(argv=None):
     pd.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
     cfg = Config()
-    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "dashboard": cmd_dashboard,
+    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "grid": cmd_grid,
+               "dashboard": cmd_dashboard,
                "limit": cmd_limit, "queue": cmd_queue,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]
     try:

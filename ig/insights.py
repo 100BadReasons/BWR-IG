@@ -108,3 +108,36 @@ def capture_stories(graph, manager_dir, min_interval_s=0, now=None):
         saved += 1
     stamp.write_text(now.isoformat(timespec="seconds"))
     return saved
+
+
+def save_grid(graph, manager_dir, limit=60):
+    """Save the newest posts on the grid, with a copy of each cover image, for the dashboard's profile view.
+
+    Writes Reports/raw/grid/grid.json and Reports/raw/grid/<media id>.jpg. Image links from Instagram are
+    signed and expire, so the images are downloaded once and kept; the links aren't stored.
+    Returns (number of posts, list of errors).
+    """
+    out_dir = manager_dir / "Reports" / "raw" / "grid"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows, errors = [], []
+    for m in graph.recent_media(limit=limit):
+        row = {k: m.get(k) for k in ("id", "timestamp", "media_type", "media_product_type", "permalink",
+                                     "like_count", "comments_count")}
+        row["caption"] = (m.get("caption") or "")[:2200]
+        url = m.get("thumbnail_url") if m.get("media_type") == "VIDEO" else m.get("media_url")
+        img = out_dir / f"{m['id']}.jpg"
+        if url and not img.exists():
+            try:
+                status, body = graph.http.send("GET", url)
+                if status == 200 and body:
+                    img.write_bytes(body)
+                else:
+                    errors.append({"what": f"image {m['id']}", "error": f"HTTP {status}"})
+            except OSError as e:
+                errors.append({"what": f"image {m['id']}", "error": str(e)})
+        row["image"] = img.name if img.exists() else None
+        rows.append(row)
+    (out_dir / "grid.json").write_text(json.dumps({
+        "pulled_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "media": rows, "errors": errors}, indent=2, ensure_ascii=False))
+    return len(rows), errors

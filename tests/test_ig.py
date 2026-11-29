@@ -368,11 +368,15 @@ class DashboardTest(unittest.TestCase):
         orig = dashboard.preview_data_uri
         dashboard.preview_data_uri = lambda p, px=540: seen.append(Path(p)) or orig(p, px)
         try:
-            data = dashboard.build_data(self.mgr, self.posts)
+            data = dashboard.build_data(self.mgr, self.posts,
+                                        now=dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc))
+            in_progress = dashboard.build_data(self.mgr, self.posts,
+                                               now=dt.datetime(2026, 11, 28, tzinfo=dt.timezone.utc))
         finally:
             dashboard.preview_data_uri = orig
         self.assertFalse(any("originals" in p.parts for p in seen))
         self.assertEqual([w["followers"] for w in data["weeks"]], [920, 932])
+        self.assertEqual(in_progress["weeks"], [])  # a week that isn't over yet is left out
         self.assertEqual(data["weeks"][-1]["views"], 30)
         self.assertEqual((data["weeks"][-1]["follows"], data["weeks"][-1]["unfollows"]), (9, 3))
         self.assertEqual(len(data["posts"]), 1)  # same post in two pulls: the later pull wins
@@ -420,6 +424,33 @@ class StoriesTest(unittest.TestCase):
         self.assertEqual(saved["navigation"], {"tap_forward": 40, "tap_exit": 10})
         later = now + dt.timedelta(minutes=10)
         self.assertIsNone(insights.capture_stories(g, tmp, min_interval_s=3600, now=later))
+
+
+class GridTest(unittest.TestCase):
+    def test_save_grid_downloads_covers_once_and_dashboard_reads_it(self):
+        from ig import dashboard
+        rules = [
+            (lambda m, u, d: "/1784/media?" in u, (200, {"data": [
+                {"id": "p1", "media_type": "IMAGE", "media_url": "https://cdn.example/p1.jpg", "permalink": "https://www.instagram.com/p/a/",
+                 "timestamp": "2026-02-14T20:00:00+0000", "like_count": 41, "caption": "Old post"},
+                {"id": "p2", "media_type": "VIDEO", "media_product_type": "REELS", "thumbnail_url": "https://cdn.example/p2.jpg",
+                 "media_url": "https://cdn.example/p2.mp4", "timestamp": "2026-02-01T20:00:00+0000"}]})),
+            (lambda m, u, d: u.startswith("https://cdn.example/"), (200, "img")),
+        ]
+        tmp = Path(tempfile.mkdtemp())
+        http = FakeHttp(rules)
+        g = Graph(cfg(tmp), http=http)
+        n, errors = insights.save_grid(g, tmp, limit=10)
+        self.assertEqual((n, errors), (2, []))
+        fetched = [c[1] for c in http.calls if c[1].startswith("https://cdn.example/")]
+        self.assertEqual(fetched, ["https://cdn.example/p1.jpg", "https://cdn.example/p2.jpg"])  # Reel: its cover
+        saved = json.loads((tmp / "Reports/raw/grid/grid.json").read_text())
+        self.assertNotIn("media_url", json.dumps(saved))  # signed links expire; not kept
+        insights.save_grid(g, tmp, limit=10)
+        self.assertEqual(len([c for c in http.calls if c[1].startswith("https://cdn.example/")]), 2)  # not re-downloaded
+        grid = dashboard.load_grid(tmp / "Reports/raw/grid")
+        self.assertEqual([m["type"] for m in grid["media"]], ["IMAGE", "REELS"])
+        self.assertEqual(grid["media"][0]["likes"], 41)
 
 
 def jpeg_bytes(w=1080, h=1920, exif=False):
