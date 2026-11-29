@@ -182,6 +182,7 @@ a.ig-tile { display: block; }
 .ig-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .ig-track::-webkit-scrollbar { display: none; }
 .ig-track img { flex: 0 0 100%; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; scroll-snap-align: start; display: block; max-width: 100%; }
+.ig-media.story .ig-track img, .ig-media.story .ig-track .noimg { aspect-ratio: 9 / 16; }
 .ig-track .noimg { flex: 0 0 100%; aspect-ratio: 4 / 5; display: grid; place-items: center; color: #a8a8a8; font-size: 12px; }
 .ig-count { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.6); color: #f5f5f5; font-size: 12px; font-weight: 600;
   padding: 3px 8px; border-radius: 12px; font-variant-numeric: tabular-nums; }
@@ -552,7 +553,7 @@ a.ig-tile { display: block; }
     "failed": ["Failed", "bad"], "invalid": ["Needs a fix", "bad"],
     "changed since approval": ["Changed: approve again", "bad"]
   };
-  var FORMAT = { CAROUSEL: "Carousel", IMAGE: "Single", REELS: "Reel" };
+  var FORMAT = { CAROUSEL: "Carousel", IMAGE: "Single", REELS: "Reel", STORIES: "Story" };
   var AVATAR = "__AVATAR_URI__";
   var ICON = {
     plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v8M8 12h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -613,7 +614,7 @@ a.ig-tile { display: block; }
     }).concat(queued.map(function (r) {
       var st = STATE[r.state] || [r.state, r.state.indexOf("missed") === 0 ? "bad" : ""];
       var needs = r.state === "waiting for approval" || r.state === "changed since approval";
-      return { title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-\d+-/, "").replace(/-/g, " ")), format: r.format, images: r.images || [],
+      return { title: cap1(r.id.replace(/^\d{4}-\d{2}-\d{2}-s?\d+-/, "").replace(/-/g, " ")), format: r.format, images: r.images || [],
         folder: (r.folders || [])[0],
         caption: r.caption, slides: r.slides, tag: st, holds: [], when: "Scheduled " + when(r.publish_at, true),
         cmd: needs ? "~/Code/BWR-IG/ig.sh approve " + r.id : null, problems: (r.problems || []).concat(r.error ? [r.error] : []),
@@ -666,7 +667,10 @@ a.ig-tile { display: block; }
       feedView.appendChild(el("div", "ig-empty", "Nothing to preview yet."));
     }
     var g = el("div", "ig-grid"); gridView.appendChild(g);
+    var planned = 0;
     items.forEach(function (p, i) {
+      if (p.format === "STORIES") return;  // stories never sit on the grid; they show in the feed
+      planned++;
       var t = el("button", "ig-tile"); t.type = "button";
       t.setAttribute("aria-label", p.title + ", " + (FORMAT[p.format] || p.format) + ", " + p.tag[0]);
       if (p.images[0]) t.appendChild(img(p.images[0], null, "")); else t.appendChild(el("span", "noimg", p.title));
@@ -687,9 +691,9 @@ a.ig-tile { display: block; }
       if (m.type === "REELS" || m.type === "VIDEO") t.appendChild(svgEl("span", "kind", "reel"));
       g.appendChild(t);
     });
-    if (items.length && live.length) {
+    if (planned && live.length) {
       // a hairline between what's planned and what's live
-      g.insertBefore(el("div", "ig-divider", "Live on Instagram \u00b7 as of " + when(D.grid.pulled_at)), g.children[items.length]);
+      g.insertBefore(el("div", "ig-divider", "Live on Instagram \u00b7 as of " + when(D.grid.pulled_at)), g.children[planned]);
     }
     var rest = (D.account.media_count || 0) - live.length;
     if (!live.length && D.account.media_count) gridView.appendChild(el("div", "ig-after", fmt(D.account.media_count) + " live posts aren't shown yet. They appear once the Mac saves them (ig.sh grid)."));
@@ -699,10 +703,10 @@ a.ig-tile { display: block; }
       var art = el("article", "ig-post"); art.id = "ig-post-" + i;
       var ph = el("header", "ig-ph ig-pad"); ph.appendChild(img(AVATAR, null, "")); ph.appendChild(el("b", null, handle));
       ph.appendChild(el("span", "tag " + p.tag[1], p.tag[0])); art.appendChild(ph);
-      var media = el("div", "ig-media"), track = el("div", "ig-track"); track.tabIndex = 0;
+      var media = el("div", p.format === "STORIES" ? "ig-media story" : "ig-media"), track = el("div", "ig-track"); track.tabIndex = 0;
       track.setAttribute("aria-label", p.title + " slides");
       p.images.forEach(function (src, k) { track.appendChild(img(src, null, p.title + ", slide " + (k + 1))); });
-      if (!p.images.length) track.appendChild(el("div", "noimg", p.format === "REELS" ? "Reel: no cover frame saved" : "No preview"));
+      if (!p.images.length) track.appendChild(el("div", "noimg", p.format === "REELS" ? "Reel: no cover frame saved" : p.format === "STORIES" ? "Story: no preview frame saved" : "No preview"));
       media.appendChild(track); art.appendChild(media);
       var actions = el("div", "ig-actions ig-pad"), left = el("div", "l");
       ["heart", "comment", "share"].forEach(function (k) { left.appendChild(svgEl("span", null, k)); });

@@ -1,7 +1,7 @@
 # BWR-IG
 
 Agents and tools that run the Bad Without Reason Instagram (@badwithoutreason): one manager playbook,
-three subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
+four subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
 **Nothing goes up unless you approved that exact post in Terminal, and agents never clear a HOLD.**
 
 ## What's here
@@ -10,7 +10,8 @@ three subagents, and `ig.sh`, which reads Instagram stats and posts what you app
 |---|---|
 | `skills/bwr-ig-manager/` | The manager. Your main Claude Code session runs it (`/bwr-ig-manager weekly`) and hands work to the subagents. |
 | `agents/bwr-ig-content.md` | Builds a batch: picks frames, grades them in Photoshop, crops, strips metadata. Captions come after review. |
-| `agents/bwr-ig-brand-qa.md` | The gate. Runs `bwr-visual-review` on a batch and returns PASS / FIX / CUT per post. |
+| `agents/bwr-ig-stories.md` | Drafts 3 to 5 stories a week from what exists: bench and BTS frames, "DM for customs", drop teasers, UGC reposts (once the Tagged tab is sorted). |
+| `agents/bwr-ig-brand-qa.md` | The gate. Runs `bwr-visual-review` on a batch or a week of stories and returns PASS / FIX / CUT per post. |
 | `agents/bwr-ig-analytics.md` | Weekly report: what went up, what it did, and what Instagram sent to the Shopify store. Read-only. |
 | `workspace/` | Starter copies of the manager's working files. `install.sh` puts them in `IG/Manager/`. |
 | `ig/`, `ig.sh` | The Instagram tools (Python standard library only, nothing to install). |
@@ -56,7 +57,8 @@ Run it again after pulling changes. It's safe to repeat.
 |---|---|
 | Monday | `/bwr-ig-manager weekly`: the analytics report, the open holds, what's ready to post |
 | Mid-week | `/bwr-ig-manager build <batch>`: content builds, Brand QA reviews, `bwr-voice` writes captions |
-| Thursday | The manager queues the ready posts and writes one approval brief to `IG/Manager/Approvals/`. |
+| Mid-week | `/bwr-ig-manager stories`: next week's stories, through Brand QA |
+| Thursday | The manager queues the ready posts and stories and writes one approval brief to `IG/Manager/Approvals/`. |
 | When you've read it | You approve each post in Terminal: `~/Code/BWR-IG/ig.sh approve <post-id>` |
 | At each post's time | The publisher posts it, logs the link in `posted.md`, and deletes its slides from Shopify Files |
 
@@ -86,6 +88,16 @@ print the token.
 - It records a fingerprint of the files, caption, time and collaborators. If any of them changes
   afterwards, the post won't go up until you approve it again.
 - After posting, `result.json` holds the link (or the error). A failed post is never retried on its own.
+
+### Stories
+
+A story is a queue item with `"format": "STORIES"`: one 1080x1920 JPEG (no metadata) or one .mp4/.mov.
+It's approved the same way, one story at a time.
+
+- Instagram's API takes no caption for a story and can't add link stickers, mentions or polls. Every word
+  is in the frame. `approve` shows the words from `story_text`, but open the file before you approve.
+- Photo stories are hosted on Shopify Files like photo posts; video stories upload straight from the Mac.
+- A story that needs a sticker goes up by hand from the app.
 
 ### Image hosting (Shopify Files)
 
@@ -154,4 +166,4 @@ story numbers.
 - A Motion agent that hands Reel briefs to `bwr-motion`; Community (custom-order DMs, the Tagged tab,
   UGC to stories); Growth (the brand book's competitor list, experiments).
 - Ads, with every ad created paused.
-- Stories through the API.
+- Stories with stickers, links or mentions (the API can't add them).

@@ -42,7 +42,9 @@ folder.
 4. **Brand fit:** from the newest `Instagram/Reviews/` folders, the share of the posts that went up
    that had a PASS. The target is 100 %.
 5. **Stories:** read `../IG/Manager/Reports/raw/stories/*.json` for stories that went up in the week.
-   The scheduler saves them hourly, because Instagram drops story numbers after 24 h.
+   The scheduler saves them hourly, because Instagram drops story numbers after 24 h. Stories the
+   publisher put up are the `STORIES` rows in `posted.md`. They don't count toward the grid floor.
+   Report per story: reach, replies, taps forward, exits; and the share of viewers who exited.
 
 If a tool errors (an expired token, a rate limit), quote the error and keep going with what you have.
 

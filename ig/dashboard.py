@@ -248,13 +248,14 @@ def load_queue(queue_dir):
         res = it.result() or {}
         files = it.files()
         cover = Path(d["cover"]).expanduser() if d.get("cover") else None
-        shown = [cover] if d.get("format") == "REELS" and cover else files
-        if d.get("format") == "REELS" and not cover:
+        video = d.get("format") == "REELS" or (d.get("format") == "STORIES" and it.is_video)
+        shown = [cover] if video and cover else files
+        if video and not cover:
             guess = files[0].with_name("cover.jpg") if files else None
             shown = [guess] if guess and guess.exists() else []
         rows.append({
             "id": it.id, "format": d.get("format"), "publish_at": d.get("publish_at"), "state": state,
-            "problems": problems, "caption": d.get("caption") or "", "review": d.get("review"),
+            "problems": problems, "caption": d.get("caption") or d.get("story_text") or "", "review": d.get("review"),
             "collaborators": d.get("collaborators") or [], "permalink": res.get("permalink"),
             "error": res.get("error") if state == "failed" else None,
             "folders": sorted({str(p.parent) for p in files}),

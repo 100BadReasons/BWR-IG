@@ -179,6 +179,15 @@ class Graph:
         res = self.post(f"{self.cfg.ig_user_id}/media", **data)
         return res["id"], res["uri"]
 
+    def story_container(self, image_url):
+        """A photo story. Stories take no caption, and the API can't add stickers, links or mentions."""
+        return self.post(f"{self.cfg.ig_user_id}/media", media_type="STORIES", image_url=image_url)["id"]
+
+    def story_container_resumable(self):
+        """A video story, uploaded from the Mac like a Reel (no public link needed)."""
+        res = self.post(f"{self.cfg.ig_user_id}/media", media_type="STORIES", upload_type="resumable")
+        return res["id"], res["uri"]
+
     def upload_video(self, upload_uri, path):
         size = os.path.getsize(path)
         with open(path, "rb") as f:
