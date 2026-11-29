@@ -266,6 +266,20 @@ def load_queue(queue_dir):
     return rows
 
 
+VIDEO_EXT = (".mp4", ".mov")
+
+
+def _reel_file(post):
+    """The post's video, if it's a Reel: reel.mp4, else reel*.mp4/.mov (e.g. reel_draft.mp4), else its only video."""
+    vids = sorted(p for p in post.iterdir() if p.is_file() and p.suffix.lower() in VIDEO_EXT and not p.name.startswith("_"))
+    if (post / "reel.mp4") in vids:
+        return post / "reel.mp4"
+    named = [p for p in vids if p.name.lower().startswith("reel")]
+    if named:
+        return named[0]
+    return vids[0] if len(vids) == 1 else None
+
+
 def load_built_posts(posts_dir, holds, skip_folders):
     """Posts built in Brand DNA/Instagram/Posts that aren't queued or posted yet."""
     out = []
@@ -279,9 +293,10 @@ def load_built_posts(posts_dir, holds, skip_folders):
                 continue
             slides = sorted(p for p in post.iterdir()
                             if p.suffix.lower() in (".jpg", ".jpeg") and not p.name.startswith(("_", "cover")))
-            reel = post / "reel.mp4"
-            if reel.exists():
-                fmt, shown = "REELS", [post / "cover.jpg"] if (post / "cover.jpg").exists() else []
+            reel = _reel_file(post)
+            if reel:
+                cover = post / "cover.jpg"
+                fmt, shown = "REELS", [cover] if cover.exists() else slides[:1]
             elif slides:
                 fmt, shown = ("IMAGE" if len(slides) == 1 else "CAROUSEL"), slides
             else:
