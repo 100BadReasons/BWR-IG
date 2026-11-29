@@ -96,7 +96,9 @@ Put a ready post (Brand QA PASS, caption written, no open hold) in the publish q
 - `collaborators`: handles without @, only once the hold covering them is answered.
 - Never list a file from `originals/`.
 
-Then run `~/Code/BWR-IG/ig.sh queue check` and fix anything it lists.
+Then run `~/Code/BWR-IG/ig.sh queue check` and fix anything it lists. Once it's clean, the same command
+puts the BWR review icon on the post's folder in Finder, so the owner can see what's waiting for them.
+The icon comes off by itself when they approve it. Never rename or move a queued post's folder.
 
 Queuing doesn't post anything. The owner approves each post by typing `~/Code/BWR-IG/ig.sh approve <post-id>`
 in Terminal, which shows the files and caption and asks them to type the id. You can't approve: the

@@ -75,6 +75,7 @@ print the token.
 | `./ig.sh revoke <post-id>` | Withdraws an approval |
 | `./ig.sh stories [--min-interval 3600]` | Saves the numbers of stories that are up now into `IG/Manager/Reports/raw/stories/` (the scheduler runs it hourly) |
 | `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
+| `./ig.sh folder-icons` | Puts the BWR review icon on each post folder that's queued and waiting for your approval, and takes it off once approved, posted or out of the queue (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
 | `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |
 
@@ -85,6 +86,16 @@ print the token.
 - It records a fingerprint of the files, caption, time and collaborators. If any of them changes
   afterwards, the post won't go up until you approve it again.
 - After posting, `result.json` holds the link (or the error). A failed post is never retried on its own.
+
+### The review icon in Finder
+
+A post folder in `Brand DNA/Instagram/Posts/<date>/<NN name>/` shows a folder icon with a black band and
+the red wordmark while its post is in the queue, passes `queue check`, and is waiting for you to approve it
+(or changed after you approved it). Once you approve it, or it's posted, fails, or leaves the queue, the
+icon goes back to a plain folder. `queue`, `approve`, `revoke` and the publisher's every-10-minute run
+keep it current, and `./ig.sh folder-icons` does it on demand. Folders are never renamed or moved; macOS
+just keeps a hidden `Icon` file inside. Only folders this tool marked are ever cleared (the list is
+`IG/Manager/Queue/.review_icons.json`).
 
 ### Image hosting (Shopify Files)
 

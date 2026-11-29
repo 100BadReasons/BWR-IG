@@ -420,3 +420,62 @@ class StoriesTest(unittest.TestCase):
         self.assertEqual(saved["navigation"], {"tap_forward": 40, "tap_exit": 10})
         later = now + dt.timedelta(minutes=10)
         self.assertIsNone(insights.capture_stories(g, tmp, min_interval_s=3600, now=later))
+
+
+class FolderIconsTest(unittest.TestCase):
+    def setUp(self):
+        from ig import folder_icons
+        self.fi = folder_icons
+        self.tmp = Path(tempfile.mkdtemp())
+        self.posts = self.tmp / "Posts"
+        self.post = self.posts / "2026-11-13" / "01 Charmd"
+        self.post.mkdir(parents=True)
+        self.calls = []
+
+    def apply(self, action, folders):
+        self.calls.append((action, list(folders)))
+        return []
+
+    def queued(self):
+        it = make_item(self.tmp)
+        files = []
+        for i, f in enumerate(it.data["files"]):
+            dest = self.post / Path(f).name
+            dest.write_bytes(b"jpegbytes%d" % i)
+            files.append(str(dest))
+        it.data["files"] = files
+        (it.folder / "item.json").write_text(json.dumps(it.data))
+        return queue.Item(it.folder)
+
+    def test_icon_on_while_waiting_off_once_approved(self):
+        it = self.queued()
+        q = self.tmp / "Queue"
+        added, removed, _ = self.fi.sync(q, self.posts, apply=self.apply)
+        self.assertEqual(added, [str(self.post.resolve())])
+        self.assertEqual(self.fi.sync(q, self.posts, apply=self.apply)[:2], ([], []))  # nothing to redo
+        approve(it)
+        added, removed, _ = self.fi.sync(q, self.posts, apply=self.apply)
+        self.assertEqual((added, removed), ([], [str(self.post.resolve())]))
+        Path(it.data["files"][0]).write_bytes(b"edited")  # changed after approval: back up for review
+        self.assertEqual(self.fi.sync(q, self.posts, apply=self.apply)[0], [str(self.post.resolve())])
+
+    def test_invalid_or_outside_posts_never_marked(self):
+        it = self.queued()
+        it.data["caption"] = None
+        (it.folder / "item.json").write_text(json.dumps(it.data))
+        self.assertEqual(self.fi.ready_folders(self.tmp / "Queue", self.posts), set())
+        it2 = make_item(self.tmp / "other")  # slides not under Posts/
+        self.assertEqual(self.fi.ready_folders(it2.folder.parent, self.posts), set())
+
+    def test_only_clears_folders_it_marked(self):
+        q = self.tmp / "Queue"
+        q.mkdir()
+        self.fi.sync(q, self.posts, apply=self.apply)
+        self.assertEqual(self.calls, [("set", []), ("clear", [])])
+
+    def test_failed_set_is_retried_next_time(self):
+        self.queued()
+        q = self.tmp / "Queue"
+        _, _, problems = self.fi.sync(q, self.posts, apply=lambda a, f: list(f))
+        self.assertTrue(problems)
+        self.assertEqual(self.fi.sync(q, self.posts, apply=self.apply)[0], [str(self.post.resolve())])

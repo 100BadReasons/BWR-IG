@@ -1,6 +1,8 @@
 """`./ig.sh <command>`: the BWR Instagram tools.
 
 Read-only:   whoami, pull, stories, limit, queue list, queue check, dashboard
+Finder:      folder-icons (marks post folders that are ready for review; also runs after queue,
+             approve, revoke and publish-due)
 Kendall only (needs a real terminal): approve, revoke
 Publisher:   publish-due (run by the scheduler; posts only approved, unchanged, due items)
 """
@@ -62,6 +64,33 @@ def cmd_limit(cfg, args):
     print(json.dumps(Graph(cfg).publishing_limit(), indent=2))
 
 
+def _sync_icons(cfg, quiet=True):
+    """Best effort: keep the ready-to-review folder icons current. Never fails the command."""
+    from . import folder_icons
+
+    if not folder_icons.available():
+        if not quiet:
+            print("Folder icons need macOS (osascript).")
+        return
+    try:
+        added, removed, problems = folder_icons.sync(cfg.queue_dir, cfg.posts_dir)
+    except Exception as e:  # an icon must never stop a publish
+        print(f"Folder icons: skipped ({e})", file=sys.stderr)
+        return
+    for f in added:
+        print(f"Ready to review (icon on): {f}")
+    for f in removed:
+        print(f"Reviewed (icon off): {f}")
+    for p in problems:
+        print(f"Folder icons: {p}", file=sys.stderr)
+    if not quiet and not (added or removed or problems):
+        print("Folder icons: already up to date.")
+
+
+def cmd_folder_icons(cfg, args):
+    _sync_icons(cfg, quiet=False)
+
+
 def cmd_queue(cfg, args):
     rows = queue.items(cfg.queue_dir)
     if not rows:
@@ -73,6 +102,7 @@ def cmd_queue(cfg, args):
         if args.action == "check":
             for p in problems:
                 print(f"    - {p}")
+    _sync_icons(cfg)
 
 
 def _find(cfg, post_id):
@@ -84,10 +114,12 @@ def _find(cfg, post_id):
 
 def cmd_approve(cfg, args):
     queue.approve(_find(cfg, args.post_id))
+    _sync_icons(cfg)
 
 
 def cmd_revoke(cfg, args):
     print("Approval revoked." if queue.revoke(_find(cfg, args.post_id)) else "It wasn't approved.")
+    _sync_icons(cfg)
 
 
 def cmd_publish_due(cfg, args):
@@ -106,6 +138,8 @@ def cmd_publish_due(cfg, args):
                                 keep_hosted=cfg.get("SHOPIFY_KEEP_FILES") == "1")
         res = it.result() or {}
         print(f"{it.id}: {outcome} {res.get('permalink') or res.get('error') or ''}".rstrip())
+    if not args.dry_run:
+        _sync_icons(cfg)
 
 
 def main(argv=None):
@@ -127,12 +161,13 @@ def main(argv=None):
     a.add_argument("post_id")
     r = sub.add_parser("revoke", help="withdraw an approval")
     r.add_argument("post_id")
+    sub.add_parser("folder-icons", help="put the review icon on post folders waiting for approval, take it off the rest")
     pd = sub.add_parser("publish-due", help="publish approved posts whose time has come")
     pd.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
     cfg = Config()
     handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "dashboard": cmd_dashboard,
-               "limit": cmd_limit, "queue": cmd_queue,
+               "limit": cmd_limit, "queue": cmd_queue, "folder-icons": cmd_folder_icons,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]
     try:
         handler(cfg, args)
