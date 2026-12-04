@@ -3,12 +3,15 @@
 <!-- Runs scheduler/tick.sh every 10 minutes: `ig.sh publish-due` (posts only items Kendall approved
      with `ig.sh approve`, that haven't changed since, and whose time has come), then
      `ig.sh stories` at most hourly (read-only).
-     install-scheduler.sh fills in REPO_PATH and loads it. -->
+     install-scheduler.sh fills in REPO_PATH and loads it.
+     It starts /bin/bash directly (not via the script's #!/usr/bin/env line), so a Full Disk Access
+     grant for /bin/bash applies to the job. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.badwithoutreason.ig-publisher</string>
   <key>ProgramArguments</key>
   <array>
+    <string>/bin/bash</string>
     <string>REPO_PATH/scheduler/tick.sh</string>
   </array>
   <key>StartInterval</key><integer>600</integer>
