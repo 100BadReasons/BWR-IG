@@ -209,6 +209,11 @@ a.ig-tile { display: block; }
 .holds > .hold .id { font-weight: 700; font-style: oblique; color: var(--accent-text); }
 .holds > .hold b { font-weight: 700; }
 .holds > .hold p { margin: 0; font-size: 13px; color: var(--muted); grid-column: 2; }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: step; max-width: 62ch; }
+.flow li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 10px; padding: 11px 0; border-top: 1px solid var(--rule); }
+.flow li::before { content: counter(step, decimal-leading-zero); grid-row: span 2; color: var(--accent-text); font-weight: 700; font-style: oblique; font-size: 13px; padding-top: 1px; }
+.flow b { font-weight: 700; font-style: oblique; }
+.flow span { color: var(--muted); font-size: 13px; }
 .foot { color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); padding-top: 14px; display: grid; gap: 4px; }
 
 </style>
@@ -224,7 +229,7 @@ a.ig-tile { display: block; }
     </div>
     <nav class="nav" aria-label="Sections">
       <a href="#week">The week</a><a href="#posts">Posts</a><a href="#stories">Stories</a>
-      <a href="#audience">Audience</a><a href="#store">Store</a><a href="#holds">Holds</a><a href="#instagram">Queue &amp; grid</a>
+      <a href="#audience">Audience</a><a href="#store">Store</a><a href="#holds">Holds</a><a href="#how">How it works</a><a href="#instagram">Queue &amp; grid</a>
     </nav>
   </header>
 
@@ -262,6 +267,19 @@ a.ig-tile { display: block; }
     <div class="sec-head"><h2>Open holds<span class="n" id="holds-n"></span></h2></div>
     <p class="note">Only you answer these. Tell the manager in your own words: <code>/bwr-ig-manager holds</code>.</p>
     <div id="holds-body"></div>
+  </section>
+
+  <section class="sec" id="how">
+    <div class="sec-head"><h2>How it works</h2></div>
+    <ol class="flow">
+      <li><b>Shoot</b><span>Photos and video land in a dated batch in <code>Brand DNA/Instagram/Posts</code>. Originals stay there and never go out.</span></li>
+      <li><b>Post folders</b><span>Each post gets a numbered folder (<code>04 Grip release</code>) with its slides, or its video and cover.</span></li>
+      <li><b>Style and review</b><span>The brand skills grade the images, Brand QA has to pass each post, and captions are written in the BWR voice after that.</span></li>
+      <li><b>Weekly manager run</b><span><code>/bwr-ig-manager weekly</code> pulls the numbers, plans the week, raises holds and puts ready posts in the queue.</span></li>
+      <li><b>Your approval</b><span>Nothing posts until you type <code>ig.sh approve &lt;post&gt;</code> in Terminal. Any change to a post after that voids the approval.</span></li>
+      <li><b>Publish</b><span>Your Mac checks the queue every 10 minutes and posts approved items at their time through Instagram's API.</span></li>
+      <li><b>This page</b><span>Rebuilt on the Mac after each run: the numbers on the left, the queue and grid on the right.</span></li>
+    </ol>
   </section>
 
   <footer class="foot" id="foot"></footer>

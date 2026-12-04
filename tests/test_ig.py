@@ -342,6 +342,25 @@ class DashboardTest(unittest.TestCase):
             (d / "originals" / "01_IMG.jpg").write_bytes(b"gps!")
             (d / "caption.txt").write_text(f"{name}. </script><b>x</b>")
 
+    def test_reel_draft_and_lone_video_read_as_reels(self):
+        from ig import dashboard
+        batch = self.posts / "2026-11-29"
+        grip = batch / "04 Grip release"; grip.mkdir(parents=True)
+        for i in range(8):
+            (grip / f"0{i + 1}_x.jpg").write_bytes(b"frame")
+        (grip / "cover.jpg").write_bytes(b"cover")
+        (grip / "reel_draft.mp4").write_bytes(b"video")
+        solo = batch / "05 Solo"; solo.mkdir()
+        (solo / "clip.mov").write_bytes(b"video")
+        two = batch / "06 Two clips"; two.mkdir()
+        (two / "01_x.jpg").write_bytes(b"frame")
+        for n in ("a.mp4", "b.mp4"):
+            (two / n).write_bytes(b"video")
+        got = {p["name"]: (p["format"], p["slides"]) for p in dashboard.load_built_posts(self.posts, [], set())}
+        self.assertEqual(got["Grip release"], ("REELS", ["reel_draft.mp4"]))
+        self.assertEqual(got["Solo"], ("REELS", ["clip.mov"]))
+        self.assertEqual(got["Two clips"][0], "IMAGE")  # two videos and no reel name: not guessed
+
     def test_holds_match_posts(self):
         from ig import dashboard
         holds = dashboard.load_holds(self.mgr / "holds.md")
