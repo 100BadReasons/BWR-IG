@@ -48,14 +48,17 @@ The owner's private page: last week's numbers, posts, stories, audience, Instagr
 the queue with slide previews, what's built but not queued, and open holds. It lives at
 https://claude.ai/artifact/Hqzw8BFvB8RywQCQ4duvtZ. It's a claude.ai artifact, so it only changes when you republish it.
 
-1. Run `~/Code/BWR-IG/ig.sh grid` (saves the newest live posts and their covers for the profile view; read-only),
+1. Update the code first: `git -C ~/Code/BWR-IG pull --ff-only origin main` (stop and tell the owner if
+   it refuses). An old checkout rebuilds the page in an old layout over the current one.
+2. Run `~/Code/BWR-IG/ig.sh grid` (saves the newest live posts and their covers for the profile view; read-only),
    then `~/Code/BWR-IG/ig.sh dashboard --out "$PWD/Instagram/Dashboard/index.html"`. It reads local files
    only (the raw reports, stories, `shopify.json`, the queue, `holds.md`, `posted.md` and the batch
    folders in `Instagram/Posts/`), makes no API calls, and prints what it found.
-2. Read the artifact at that link (Artifact tool, `action: "read"`), then publish
+3. Read the artifact at that link (Artifact tool, `action: "read"`), then publish
    `Instagram/Dashboard/index.html` to the same `url`. Never publish it as a new artifact: the owner has
    the link saved.
-3. Tell the owner it's updated, in one line with the link.
+4. Tell the owner it's updated, in one line with the link. If `scheduler/publisher.log` shows
+   `publish-due FAILED` since the last run, say that first: scheduled posts aren't going out.
 
 The page only shows. It can't approve: approvals stay `ig.sh approve` in Terminal. It previews graded
 slides only, never anything from `originals/`. Run it after `queue <post>` too, so the queue on the page

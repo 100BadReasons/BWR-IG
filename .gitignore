@@ -3,3 +3,4 @@
 !.env.example
 __pycache__/
 scheduler/publisher.log
+scheduler/.last_alert
