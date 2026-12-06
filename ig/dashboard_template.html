@@ -711,13 +711,16 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
   (function () {
     var root = $("ig"), handle = (D.account && D.account.username) || "badwithoutreason";
     // newest first, as the grid will read: built-but-unscheduled posts go up after everything queued
-    var built = (D.built || []).slice().sort(function (a, b) { return a.batch === b.batch ? b.number - a.number : (a.batch < b.batch ? 1 : -1); });
+    var built = (D.built || []).slice().sort(function (a, b) {
+      var ka = a.batch_date || a.batch, kb = b.batch_date || b.batch;
+      return ka === kb ? b.number - a.number : (ka < kb ? 1 : -1); });
     var queued = (D.queue || []).filter(function (r) { return r.state !== "published"; })
       .sort(function (a, b) { return (b.publish_at || "") < (a.publish_at || "") ? -1 : 1; });
     var items = built.map(function (p) {
       return { title: p.name, format: p.format, images: p.images || [], caption: p.caption, slides: p.slides, folder: p.folder,
-        tag: p.holds && p.holds.length ? ["Hold", "hold"] : ["Not queued", ""], holds: p.holds || [],
-        when: "Not queued · batch " + p.batch + " #" + p.number, cmd: null, problems: [] };
+        tag: p.stage === "raw" ? ["Not built", "wait"] : p.holds && p.holds.length ? ["Hold", "hold"] : ["Not queued", ""], holds: p.holds || [],
+        when: p.stage === "raw" ? "New in batch " + p.batch + " · " + (p.slides || [])[0] + " · not built yet: needs an edit, Brand QA and a caption"
+          : "Not queued · batch " + p.batch + " #" + p.number, cmd: null, problems: [] };
     }).concat(queued.map(function (r) {
       var st = STATE[r.state] || [r.state, r.state.indexOf("missed") === 0 ? "bad" : ""];
       var needs = r.state === "waiting for approval" || r.state === "changed since approval";

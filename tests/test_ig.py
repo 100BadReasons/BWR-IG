@@ -405,6 +405,19 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(got["Solo"], ("REELS", ["clip.mov"]))
         self.assertEqual(got["Two clips"][0], "IMAGE")  # two videos and no reel name: not guessed
 
+    def test_new_batch_with_loose_footage_shows_as_not_built(self):
+        from ig import dashboard
+        new = self.posts / "2026-12-2"; new.mkdir(parents=True)
+        (new / "BoneChokerBTS.mp4").write_bytes(b"video")
+        (new / ".DS_Store").write_bytes(b"x")
+        (self.posts / "Archive" / "2026-11-13").mkdir(parents=True)
+        got = dashboard.load_built_posts(self.posts, [], set())
+        raw = [p for p in got if p["stage"] == "raw"]
+        self.assertEqual([(p["batch"], p["name"], p["format"]) for p in raw], [("2026-12-2", "BoneChokerBTS", "REELS")])
+        self.assertEqual(got[0]["batch"], "2026-12-2")  # newest batch first, by date not by spelling
+        self.assertEqual(dashboard._batch_date("2026-12-2").isoformat(), "2026-12-02")
+        self.assertIsNone(dashboard._batch_date("Archive"))
+
     def test_holds_match_posts(self):
         from ig import dashboard
         holds = dashboard.load_holds(self.mgr / "holds.md")

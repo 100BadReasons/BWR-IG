@@ -12,6 +12,7 @@ Inputs (all optional; a missing one becomes an empty state on the page):
   IG/Manager/Queue/<post-id>/             the publish queue
   IG/Manager/holds.md, posted.md
   Brand DNA/Instagram/Posts/<date>/<NN name>/   built posts, previewed until they're queued or posted
+  Brand DNA/Instagram/Posts/<date>/<files>       new footage with no post folders yet, shown as not built
 
 Slides are shrunk to small previews. Nothing from an `originals/` folder is ever read.
 """
@@ -280,15 +281,70 @@ def _reel_file(post):
     return vids[0] if len(vids) == 1 else None
 
 
+IMAGE_EXT = (".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff")
+
+
+def _batch_date(name):
+    """2026-11-29 or 2026-12-2 -> a date; anything else (Archive, _house-grade) -> None."""
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", name)
+    if not m:
+        return None
+    try:
+        return dt.date(*map(int, m.groups()))
+    except ValueError:
+        return None
+
+
+def video_preview_uri(path, px=PREVIEW_PX):
+    """A still from a video, via macOS Quick Look (`qlmanage`); None elsewhere."""
+    if not _safe_image(path):
+        return None
+    ql = shutil.which("qlmanage")
+    if not ql:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            subprocess.run([ql, "-t", "-s", str(px * 2), "-o", tmp, str(path)], capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        thumbs = list(Path(tmp).glob("*.png"))
+        return preview_data_uri(thumbs[0], px) if thumbs else None
+
+
+def _raw_items(batch, when):
+    """Loose photos and videos in a batch that has no numbered post folders yet: new footage, not built."""
+    out = []
+    files = sorted(p for p in batch.iterdir() if p.is_file() and not p.name.startswith((".", "_"))
+                   and p.suffix.lower() in IMAGE_EXT + VIDEO_EXT)
+    for i, f in enumerate(files, 1):
+        video = f.suffix.lower() in VIDEO_EXT
+        uri = video_preview_uri(f) if video else preview_data_uri(f)
+        out.append({
+            "batch": batch.name, "batch_date": when.isoformat(), "number": i, "name": f.stem, "stage": "raw",
+            "format": "REELS" if video else "IMAGE", "folder": str(batch), "caption": "",
+            "slides": [f.name], "holds": [], "images": [uri] if uri else [],
+        })
+    return out
+
+
 def load_built_posts(posts_dir, holds, skip_folders):
-    """Posts built in Brand DNA/Instagram/Posts that aren't queued or posted yet."""
+    """Posts in Brand DNA/Instagram/Posts that aren't queued or posted yet.
+
+    Numbered folders (`04 Grip release`) are built posts. A dated batch with no numbered folders yet
+    (raw footage dropped straight in) shows its files as "not built", so new shoots don't go unseen.
+    """
     out = []
     root = Path(posts_dir)
     if not root.exists():
         return out
-    for batch in sorted((p for p in root.iterdir() if p.is_dir() and re.match(r"\d{4}-\d{2}-\d{2}", p.name)),
-                        reverse=True):
-        for post in sorted(p for p in batch.iterdir() if p.is_dir() and re.match(r"\d+ ", p.name)):
+    batches = sorted(((d, p) for p in root.iterdir() if p.is_dir() for d in [_batch_date(p.name)] if d),
+                     key=lambda dp: dp[0], reverse=True)
+    for when, batch in batches:
+        posts = sorted(p for p in batch.iterdir() if p.is_dir() and re.match(r"\d+ ", p.name))
+        if not posts:
+            out.extend(_raw_items(batch, when))
+            continue
+        for post in posts:
             if str(post) in skip_folders:
                 continue
             slides = sorted(p for p in post.iterdir()
@@ -304,7 +360,8 @@ def load_built_posts(posts_dir, holds, skip_folders):
             cap = post / "caption.txt"
             num, _, name = post.name.partition(" ")
             out.append({
-                "batch": batch.name, "number": int(num), "name": name, "format": fmt, "folder": str(post),
+                "batch": batch.name, "batch_date": when.isoformat(), "number": int(num), "name": name,
+                "stage": "built", "format": fmt, "folder": str(post),
                 "caption": cap.read_text().strip() if cap.exists() else "",
                 "slides": [p.name for p in (slides if fmt != "REELS" else [reel])],
                 "holds": holds_for(_key(post.name), holds),
