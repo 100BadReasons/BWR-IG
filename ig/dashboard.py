@@ -443,7 +443,7 @@ def _audit_notes(base, formats, typical_sends, typical_saves, median_reach):
         saved = [r for r in big if r["saves_per100"] and r["saves_per100"] >= max(2 * typical_saves, 1)]
         for r in sorted(saved, key=lambda r: r["saves_per100"], reverse=True)[:1]:
             if r not in winners:
-                more.append(f"{_quote(r)} got saved {r['saves_per100']:.1f} times per 100 reached. "
+                more.append(f"{_quote(r)} got saved {r['saves_per100']:.1f} times per 100 reached, "
                             f"against {typical_saves:.1f} across your posts. Saves mean people want to come back to it.")
     flops = [r for r in base if (r["multiple"] or 0) <= 0.5]
     if len(flops) >= MIN_GROUP:
