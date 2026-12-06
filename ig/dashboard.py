@@ -337,6 +337,11 @@ def _ts(iso):
             return None
 
 
+def _r1(v):
+    """One decimal, halves rounded up, so the page and the notes show the same number."""
+    return None if v is None else float(int(v * 10 + 0.5 + 1e-9)) / 10
+
+
 def _per100(n, reach):
     return round(100 * n / reach, 1) if n is not None and reach else None
 
@@ -372,24 +377,30 @@ def build_audit(raw, posts, now):
     base = [r for r in rows if not r["settling"]]
     median_reach = _median(r["reach"] for r in base)
     for r in rows:
-        r["multiple"] = round(r["reach"] / median_reach, 2) if median_reach else None
+        r["multiple"] = _r1(r["reach"] / median_reach) if median_reach else None
         r["sends_per100"] = _per100(r.get("shares"), r["reach"])
         r["saves_per100"] = _per100(r.get("saved"), r["reach"])
     rows.sort(key=lambda r: (r["multiple"] or 0, r["sends_per100"] or 0), reverse=True)
 
-    typical_sends = _median(r["sends_per100"] for r in base)
-    typical_saves = _median(r["saves_per100"] for r in base)
+    # most posts get no sends or saves at all, so a median would read 0.0: use the account-wide rate
+    # (all sends / all reach) and how many posts got any
+    reach_sum = sum(r["reach"] for r in base)
+    typical_sends = _per100(sum(r.get("shares") or 0 for r in base), reach_sum) if base else None
+    typical_saves = _per100(sum(r.get("saved") or 0 for r in base), reach_sum) if base else None
+    any_sends = sum(1 for r in base if r.get("shares"))
+    any_saves = sum(1 for r in base if r.get("saved"))
     formats = []
     for t in sorted({r["type"] for r in base if r.get("type")}):
         g = [r for r in base if r["type"] == t]
         formats.append({"type": t, "name": FORMAT_NAMES.get(t, t), "n": len(g),
-                        "multiple": _median(r["multiple"] for r in g),
-                        "sends_per100": _median(r["sends_per100"] for r in g),
-                        "saves_per100": _median(r["saves_per100"] for r in g)})
+                        "multiple": _r1(_median(r["multiple"] for r in g)),
+                        "sends_per100": _per100(sum(r.get("shares") or 0 for r in g), sum(r["reach"] for r in g)),
+                        "saves_per100": _per100(sum(r.get("saved") or 0 for r in g), sum(r["reach"] for r in g))})
     more, stop = _audit_notes(base, formats, typical_sends, typical_saves, median_reach)
     return {
         "source": source, "pulled_at": pulled_at, "scored": len(rows), "baseline_n": len(base),
         "median_reach": median_reach, "typical_sends_per100": typical_sends, "typical_saves_per100": typical_saves,
+        "any_sends": any_sends, "any_saves": any_saves,
         "formats": formats, "posts": rows, "more": more, "stop": stop,
     }
 
@@ -427,13 +438,13 @@ def _audit_notes(base, formats, typical_sends, typical_saves, median_reach):
         for r in sorted(sent, key=lambda r: r["sends_per100"], reverse=True)[:1]:
             if r not in winners:
                 more.append(f"{_quote(r)} got sent {r['sends_per100']:.1f} times per 100 reached, "
-                            f"against your typical {typical_sends:.1f}. Sends drive new reach; find the next one.")
+                            f"against {typical_sends:.1f} across your posts. Sends drive new reach; find the next one.")
     if typical_saves is not None:
         saved = [r for r in big if r["saves_per100"] and r["saves_per100"] >= max(2 * typical_saves, 1)]
         for r in sorted(saved, key=lambda r: r["saves_per100"], reverse=True)[:1]:
             if r not in winners:
                 more.append(f"{_quote(r)} got saved {r['saves_per100']:.1f} times per 100 reached. "
-                            f"Saves mean people want to come back to it.")
+                            f"against {typical_saves:.1f} across your posts. Saves mean people want to come back to it.")
     flops = [r for r in base if (r["multiple"] or 0) <= 0.5]
     if len(flops) >= MIN_GROUP:
         stop.append(f"{len(flops)} of {len(base)} posts reached half your usual audience or less. "

@@ -530,7 +530,7 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(top["id"], "f")
         self.assertTrue(top["settling"])
         reel = next(r for r in a["posts"] if r["id"] == "a")
-        self.assertEqual(reel["multiple"], round(400 / 110, 2))
+        self.assertEqual(reel["multiple"], 3.6)
         self.assertEqual((reel["sends_per100"], reel["saves_per100"]), (3.0, 1.5))
         self.assertTrue(any("Post a" in t for t in a["more"]))
         self.assertTrue(any("no sends and no saves" in t for t in a["stop"]))

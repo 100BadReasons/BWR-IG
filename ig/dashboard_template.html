@@ -258,7 +258,7 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
 
   <section class="sec" id="audit">
     <div class="sec-head"><h2>Audit<span class="n" id="audit-n"></span></h2></div>
-    <p class="note">Each post against your own typical reach (the median). 2× means it reached twice your usual audience. Sends and saves per 100 people reached say more about what's working than likes or views.</p>
+    <p class="note">Each post against your own typical reach (the median). 2× means it reached twice your usual audience. Sends and saves per 100 people reached (all of them over all reach) say more about what's working than likes or views.</p>
     <div id="audit-body"></div>
   </section>
 
@@ -509,8 +509,8 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
     function r1(v) { return v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1); }
     var k = el("div", "kpis four");
     [["Typical reach", fmt(A.median_reach == null ? null : Math.round(A.median_reach)), A.baseline_n + " posts, 3+ days old"],
-     ["Sends / 100 reached", r1(A.typical_sends_per100), "typical post"],
-     ["Saves / 100 reached", r1(A.typical_saves_per100), "typical post"],
+     ["Sends / 100 reached", r1(A.typical_sends_per100), (A.any_sends || 0) + " of " + A.baseline_n + " posts got any"],
+     ["Saves / 100 reached", r1(A.typical_saves_per100), (A.any_saves || 0) + " of " + A.baseline_n + " posts got any"],
      ["Beat 2×", String(rows.filter(function (r) { return (r.multiple || 0) >= 2; }).length), "of " + rows.length]
     ].forEach(function (x) {
       var c = el("div", "kpi"); c.appendChild(el("div", "label", x[0])); c.appendChild(el("div", "value num", x[1]));
