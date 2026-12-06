@@ -306,6 +306,11 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
         info = graph.permalink(media_id)
     except (ApiError, OSError, SystemExit) as e:
         item.write_result(status="failed", error=str(e), failed_at=now_utc().isoformat(timespec="seconds"))
+        if host is not None and keep_hosted is False:  # don't leave this run's slides in Shopify Files
+            try:
+                item.write_result(hosted_files_deleted=host.cleanup())
+            except (ApiError, OSError) as ce:
+                item.write_result(cleanup_error=str(ce))
         return "failed"
     item.write_result(status="published", media_id=media_id, permalink=info.get("permalink"),
                       published_at=info.get("timestamp") or now_utc().isoformat(timespec="seconds"))
