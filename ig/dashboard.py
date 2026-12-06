@@ -59,9 +59,14 @@ def _key(text):
     return t.lstrip("0")
 
 
-def _safe_image(path):
+def _safe_source(path, exts):
     p = Path(path)
-    return p.suffix.lower() in (".jpg", ".jpeg") and "originals" not in p.parts and p.exists()
+    return p.suffix.lower() in exts and "originals" not in p.parts and p.exists()
+
+
+def _safe_image(path):
+    # .png covers Quick Look's video stills; .heic/.tif raw photos dropped straight into a batch
+    return _safe_source(path, (".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff"))
 
 
 def preview_data_uri(path, px=PREVIEW_PX):
@@ -297,7 +302,7 @@ def _batch_date(name):
 
 def video_preview_uri(path, px=PREVIEW_PX):
     """A still from a video, via macOS Quick Look (`qlmanage`); None elsewhere."""
-    if not _safe_image(path):
+    if not _safe_source(path, VIDEO_EXT):
         return None
     ql = shutil.which("qlmanage")
     if not ql:

@@ -417,6 +417,10 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(got[0]["batch"], "2026-12-2")  # newest batch first, by date not by spelling
         self.assertEqual(dashboard._batch_date("2026-12-2").isoformat(), "2026-12-02")
         self.assertIsNone(dashboard._batch_date("Archive"))
+        # videos pass the video check (Quick Look makes the still); originals never do
+        self.assertTrue(dashboard._safe_source(new / "BoneChokerBTS.mp4", dashboard.VIDEO_EXT))
+        (new / "originals").mkdir(); (new / "originals" / "a.mov").write_bytes(b"v")
+        self.assertFalse(dashboard._safe_source(new / "originals" / "a.mov", dashboard.VIDEO_EXT))
 
     def test_holds_match_posts(self):
         from ig import dashboard
