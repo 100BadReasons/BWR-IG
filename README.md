@@ -1,7 +1,7 @@
 # BWR-IG
 
 Agents and tools that run the Bad Without Reason Instagram (@badwithoutreason): one manager playbook,
-four subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
+a comment drafter, four subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
 **Nothing goes up unless you approved that exact post in Terminal, and agents never clear a HOLD.**
 
 ## What's here
@@ -9,6 +9,7 @@ four subagents, and `ig.sh`, which reads Instagram stats and posts what you appr
 | Path | What it is |
 |---|---|
 | `skills/bwr-ig-manager/` | The manager. Your main Claude Code session runs it (`/bwr-ig-manager weekly`) and hands work to the subagents. |
+| `skills/bwr-ig-comment/` | Drafts comments on other people's posts and replies under ours, in the brand voice. You paste the post; it hands back three drafts; you post one by hand. It never touches the account. |
 | `agents/bwr-ig-content.md` | Builds a batch: picks frames, grades them in Photoshop, crops, strips metadata. Captions come after review. |
 | `agents/bwr-ig-stories.md` | Drafts 3 to 5 stories a week from what exists: bench and BTS frames, "DM for customs", drop teasers, UGC reposts (once the Tagged tab is sorted). |
 | `agents/bwr-ig-brand-qa.md` | The gate. Runs `bwr-visual-review` on a batch or a week of stories and returns PASS / FIX / CUT per post. |
@@ -79,6 +80,7 @@ print the token.
 | `./ig.sh grid [--limit 60]` | Saves the newest live posts and a copy of each cover image into `IG/Manager/Reports/raw/grid/`, for the dashboard's profile view |
 | `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
+| `./ig.sh comment-check "<text>" [--reply]` | Offline. Checks a drafted comment for the mechanical rules (length, emoji, "!", capitals, tags, generic words, self-promo, hold words) |
 | `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |
 
 ### How approval works
