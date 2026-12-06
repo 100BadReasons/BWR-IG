@@ -234,6 +234,50 @@ class QueueTest(unittest.TestCase):
         self.assertFalse(any(c[1].endswith("media_publish") for c in http.calls))
 
 
+    def _host(self):
+        class Host:
+            def __init__(self):
+                self.cleaned = False
+
+            def upload(self, path, alt=""):
+                return f"https://cdn.shopify.com/{Path(path).name}"
+
+            def cleanup(self):
+                self.cleaned = True
+                return ["gid://1", "gid://2"]
+        return Host()
+
+    def test_fetch_failure_is_retried(self):
+        it = make_item(self.tmp)
+        approve(it)
+        tries = {"n": 0}
+
+        def flaky(m, u, d):
+            tries["n"] += 1
+            if tries["n"] <= 2:
+                return 400, {"error": {"message": "The media could not be fetched from this URI", "code": 9004,
+                                       "error_subcode": 2207052}}
+            return 200, {"id": "child"}
+
+        g, http = self._graph(extra=[(lambda m, u, d: m == "POST" and u.endswith("/1784/media")
+                                      and b"is_carousel_item" in d, flaky)])
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: self._host(), at=at), "published")
+        self.assertEqual(tries["n"], 4)  # two fails, then both slides
+
+    def test_failed_publish_removes_hosted_slides(self):
+        it = make_item(self.tmp)
+        approve(it)
+        never = (400, {"error": {"message": "could not be fetched", "code": 9004, "error_subcode": 2207052}})
+        g, http = self._graph(extra=[(lambda m, u, d: m == "POST" and u.endswith("/1784/media"), never)])
+        host = self._host()
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: host, at=at), "failed")
+        self.assertTrue(host.cleaned)
+        self.assertEqual(it.result()["hosted_files_deleted"], ["gid://1", "gid://2"])
+        self.assertEqual(len([c for c in http.calls if c[1].endswith("/1784/media")]), 4)  # 1 try + 3 retries
+
+
 class ShopifyHostTest(unittest.TestCase):
     def test_upload_then_cleanup(self):
         from ig.shopify_host import ShopifyHost

@@ -9,6 +9,10 @@ import time
 from .http import ApiError, Http
 
 GRAPH = "https://graph.facebook.com"
+# "The media could not be fetched from this URI": Instagram's crawler sometimes can't read a URL that
+# was made public seconds earlier (a fresh Shopify Files upload). It clears on its own, so wait and retry.
+FETCH_FAILED = 2207052
+FETCH_RETRY_WAITS = (15, 30, 60)
 
 # Metrics tried per media type. Unsupported ones are dropped one by one, not fatal.
 MEDIA_METRICS = {
@@ -161,7 +165,17 @@ class Graph:
             data["caption"] = caption
         if alt_text:
             data["alt_text"] = alt_text
-        return self.post(f"{self.cfg.ig_user_id}/media", **data)["id"]
+        return self._url_container(**data)
+
+    def _url_container(self, **data):
+        """Create a container from a public image URL, waiting out a failed fetch a few times."""
+        for wait in FETCH_RETRY_WAITS + (None,):
+            try:
+                return self.post(f"{self.cfg.ig_user_id}/media", **data)["id"]
+            except ApiError as e:
+                if e.subcode != FETCH_FAILED or wait is None:
+                    raise
+                self.sleep(wait)
 
     def carousel_container(self, children, caption, collaborators=None):
         data = {"media_type": "CAROUSEL", "children": ",".join(children), "caption": caption}
@@ -181,7 +195,7 @@ class Graph:
 
     def story_container(self, image_url):
         """A photo story. Stories take no caption, and the API can't add stickers, links or mentions."""
-        return self.post(f"{self.cfg.ig_user_id}/media", media_type="STORIES", image_url=image_url)["id"]
+        return self._url_container(media_type="STORIES", image_url=image_url)
 
     def story_container_resumable(self):
         """A video story, uploaded from the Mac like a Reel (no public link needed)."""
