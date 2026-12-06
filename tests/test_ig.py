@@ -489,6 +489,64 @@ class StoriesTest(unittest.TestCase):
         self.assertIsNone(insights.capture_stories(g, tmp, min_interval_s=3600, now=later))
 
 
+class AuditTest(unittest.TestCase):
+    def test_save_audit_pulls_insights_and_dashboard_scores_against_median(self):
+        from ig import dashboard
+        now = dt.datetime(2026, 12, 6, 20, 0, tzinfo=dt.timezone.utc)
+        posts = [("a", "REELS", 400, 12, 6, "2026-11-20T20:00:00+0000"),
+                 ("b", "IMAGE", 100, 0, 0, "2026-11-18T20:00:00+0000"),
+                 ("c", "IMAGE", 90, 0, 0, "2026-11-16T20:00:00+0000"),
+                 ("d", "IMAGE", 110, 0, 0, "2026-11-14T20:00:00+0000"),
+                 ("e", "CAROUSEL_ALBUM", 200, 1, 9, "2026-11-12T20:00:00+0000"),
+                 ("f", "IMAGE", 5000, 0, 0, "2026-12-06T18:00:00+0000")]  # 2 h old: not in the baseline
+        media = [{"id": i, "media_type": "VIDEO" if t == "REELS" else t, "timestamp": ts,
+                  "media_product_type": "REELS" if t == "REELS" else "FEED",
+                  "permalink": f"https://www.instagram.com/p/{i}/", "caption": f"Post {i}\nmore"}
+                 for i, t, _, _, _, ts in posts]
+        by_id = {i: (reach, shares, saved) for i, _, reach, shares, saved, _ in posts}
+
+        def insights_for(m, u, d):
+            mid = u.split("/insights")[0].rsplit("/", 1)[-1]
+            reach, shares, saved = by_id[mid]
+            return (200, {"data": [{"name": "reach", "values": [{"value": reach}]},
+                                   {"name": "shares", "values": [{"value": shares}]},
+                                   {"name": "saved", "values": [{"value": saved}]}]})
+        rules = [
+            (lambda m, u, d: "/1784/media?" in u, (200, {"data": media})),
+            (lambda m, u, d: "/insights" in u, insights_for),
+        ]
+        tmp = Path(tempfile.mkdtemp())
+        g = Graph(cfg(tmp), http=FakeHttp(rules))
+        n, errors = insights.save_audit(g, tmp, limit=10)
+        self.assertEqual((n, errors), (6, []))
+        saved = json.loads((tmp / "Reports/raw/audit/audit.json").read_text())
+        self.assertEqual(saved["media"][0]["caption_first_line"], "Post a")
+
+        a = dashboard.build_audit(tmp / "Reports/raw", [], now)
+        self.assertEqual(a["source"], "audit")
+        self.assertEqual(a["baseline_n"], 5)
+        self.assertEqual(a["median_reach"], 110)          # f is too new to count
+        top = a["posts"][0]
+        self.assertEqual(top["id"], "f")
+        self.assertTrue(top["settling"])
+        reel = next(r for r in a["posts"] if r["id"] == "a")
+        self.assertEqual(reel["multiple"], round(400 / 110, 2))
+        self.assertEqual((reel["sends_per100"], reel["saves_per100"]), (3.0, 1.5))
+        self.assertTrue(any("Post a" in t for t in a["more"]))
+        self.assertTrue(any("no sends and no saves" in t for t in a["stop"]))
+        photos = next(f for f in a["formats"] if f["type"] == "IMAGE")
+        self.assertEqual(photos["n"], 3)
+
+    def test_audit_falls_back_to_weekly_posts_and_needs_enough_posts_for_notes(self):
+        from ig import dashboard
+        now = dt.datetime(2026, 12, 6, tzinfo=dt.timezone.utc)
+        posts = [{"id": "x", "timestamp": "2026-11-01T00:00:00+0000", "type": "IMAGE", "reach": 50,
+                  "shares": 1, "saved": 0, "caption": "x", "pulled_at": "2026-11-08T00:00:00+00:00"}]
+        a = dashboard.build_audit(Path(tempfile.mkdtemp()), posts, now)
+        self.assertEqual((a["source"], a["scored"], a["more"], a["stop"]), ("weekly pulls", 1, [], []))
+        self.assertEqual(a["posts"][0]["multiple"], 1.0)
+
+
 class GridTest(unittest.TestCase):
     def test_save_grid_downloads_covers_once_and_dashboard_reads_it(self):
         from ig import dashboard

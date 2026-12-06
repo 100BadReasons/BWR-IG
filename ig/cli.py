@@ -54,6 +54,13 @@ def cmd_grid(cfg, args):
         print(f"  ! {e['what']}: {e['error']}")
 
 
+def cmd_audit(cfg, args):
+    n, errors = insights.save_audit(Graph(cfg), cfg.manager_dir, limit=args.limit)
+    print(f"Audit: saved insights for {n} posts, {len(errors)} errors -> {cfg.manager_dir / 'Reports/raw/audit'}")
+    for e in errors:
+        print(f"  ! {e['what']}: {e['error']}")
+
+
 def cmd_dashboard(cfg, args):
     from . import dashboard
 
@@ -126,6 +133,8 @@ def main(argv=None):
                     help="skip if the last capture is more recent than this")
     gr = sub.add_parser("grid", help="save the newest posts and their cover images for the dashboard")
     gr.add_argument("--limit", type=int, default=60)
+    au = sub.add_parser("audit", help="save insights for the newest posts (outliers, sends and saves per reach)")
+    au.add_argument("--limit", type=int, default=50)
     db = sub.add_parser("dashboard", help="build the dashboard page from local files (no API calls)")
     db.add_argument("--out", help="where to write the page (default: IG/Manager/Dashboard/index.html)")
     db.add_argument("--posts", help="the Brand DNA Instagram/Posts folder (default: next to IG/Manager)")
@@ -140,7 +149,7 @@ def main(argv=None):
     pd.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
     cfg = Config()
-    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "grid": cmd_grid,
+    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "grid": cmd_grid, "audit": cmd_audit,
                "dashboard": cmd_dashboard,
                "limit": cmd_limit, "queue": cmd_queue,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]

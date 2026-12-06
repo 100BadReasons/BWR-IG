@@ -313,6 +313,137 @@ def load_built_posts(posts_dir, holds, skip_folders):
     return out
 
 
+# -- audit: which posts beat the account's own typical reach, and what people send and save --------
+FORMAT_NAMES = {"REELS": "Reels", "CAROUSEL_ALBUM": "Carousels", "IMAGE": "Single photos", "VIDEO": "Videos"}
+MATURE_DAYS = 3      # newer posts are still collecting reach; they're scored but not part of the baseline
+MIN_GROUP = 3        # fewer posts than this in a group: no verdict on it
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+
+
+def _ts(iso):
+    try:
+        return dt.datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S%z")
+    except (TypeError, ValueError):
+        try:
+            return dt.datetime.fromisoformat(iso)
+        except (TypeError, ValueError):
+            return None
+
+
+def _per100(n, reach):
+    return round(100 * n / reach, 1) if n is not None and reach else None
+
+
+def build_audit(raw, posts, now):
+    """Rank posts by their outlier multiple (reach / the account's median reach) and per-reach sends and saves.
+
+    Uses Reports/raw/audit/audit.json (`ig.sh audit`) when it exists, else the posts from the weekly pulls.
+    """
+    src = _read_json(Path(raw) / "audit" / "audit.json")
+    rows = []
+    if src and src.get("media"):
+        for m in src["media"]:
+            met = m.get("metrics") or {}
+            rows.append({
+                "id": m.get("id"), "timestamp": m.get("timestamp"), "permalink": m.get("permalink"),
+                "type": "REELS" if m.get("media_product_type") == "REELS" else m.get("media_type"),
+                "caption": m.get("caption_first_line") or "",
+                "reach": _num(met.get("reach")), "views": _num(met.get("views")),
+                "likes": _num(met.get("likes")), "comments": _num(met.get("comments")),
+                "saved": _num(met.get("saved")), "shares": _num(met.get("shares")),
+                "follows": _num(met.get("follows")),
+            })
+        pulled_at, source = src.get("pulled_at"), "audit"
+    else:
+        rows = [dict(p) for p in posts]
+        pulled_at, source = max((p.get("pulled_at") or "" for p in posts), default=None), "weekly pulls"
+    rows = [r for r in rows if r.get("reach")]
+    for r in rows:
+        t = _ts(r.get("timestamp"))
+        r["age_days"] = round((now - t).total_seconds() / 86400, 1) if t else None
+        r["settling"] = r["age_days"] is not None and r["age_days"] < MATURE_DAYS
+    base = [r for r in rows if not r["settling"]]
+    median_reach = _median(r["reach"] for r in base)
+    for r in rows:
+        r["multiple"] = round(r["reach"] / median_reach, 2) if median_reach else None
+        r["sends_per100"] = _per100(r.get("shares"), r["reach"])
+        r["saves_per100"] = _per100(r.get("saved"), r["reach"])
+    rows.sort(key=lambda r: (r["multiple"] or 0, r["sends_per100"] or 0), reverse=True)
+
+    typical_sends = _median(r["sends_per100"] for r in base)
+    typical_saves = _median(r["saves_per100"] for r in base)
+    formats = []
+    for t in sorted({r["type"] for r in base if r.get("type")}):
+        g = [r for r in base if r["type"] == t]
+        formats.append({"type": t, "name": FORMAT_NAMES.get(t, t), "n": len(g),
+                        "multiple": _median(r["multiple"] for r in g),
+                        "sends_per100": _median(r["sends_per100"] for r in g),
+                        "saves_per100": _median(r["saves_per100"] for r in g)})
+    more, stop = _audit_notes(base, formats, typical_sends, typical_saves, median_reach)
+    return {
+        "source": source, "pulled_at": pulled_at, "scored": len(rows), "baseline_n": len(base),
+        "median_reach": median_reach, "typical_sends_per100": typical_sends, "typical_saves_per100": typical_saves,
+        "formats": formats, "posts": rows, "more": more, "stop": stop,
+    }
+
+
+def _quote(r):
+    c = (r.get("caption") or "").strip()
+    return f"“{c[:60]}{'…' if len(c) > 60 else ''}”" if c else "the no-caption post"
+
+
+def _audit_notes(base, formats, typical_sends, typical_saves, median_reach):
+    """Plain-language 'do more' and 'stop or rethink' notes. Each says how many posts it rests on."""
+    more, stop = [], []
+    if len(base) < MIN_GROUP:
+        return more, stop
+    judged = [f for f in formats if f["n"] >= MIN_GROUP and f["multiple"] is not None]
+    if len(judged) >= 2:
+        judged.sort(key=lambda f: f["multiple"], reverse=True)
+        top, low = judged[0], judged[-1]
+        if top["multiple"] >= 1.15:
+            more.append(f"{top['name']}: a typical one reaches {top['multiple']:.1f}× your usual audience "
+                        f"({top['n']} posts).")
+        if low["multiple"] <= 0.85 and low is not top:
+            stop.append(f"{low['name']}: a typical one reaches only {low['multiple']:.1f}× your usual audience "
+                        f"({low['n']} posts). Post fewer, or change how you make them.")
+    winners = [r for r in base if (r["multiple"] or 0) >= 2]
+    for r in sorted(winners, key=lambda r: r["multiple"], reverse=True)[:2]:
+        extra = ""
+        if r["sends_per100"] and typical_sends and r["sends_per100"] > typical_sends:
+            extra = f", and people sent it {r['sends_per100']:.1f} times per 100 reached"
+        more.append(f"Make more like {_quote(r)}: {r['multiple']:.1f}× your usual reach{extra}.")
+    # a rate on a post few people saw is noise: only posts that reached at least a typical audience count
+    big = [r for r in base if median_reach and r["reach"] >= median_reach]
+    if typical_sends is not None:
+        sent = [r for r in big if r["sends_per100"] and r["sends_per100"] >= max(2 * typical_sends, 1)]
+        for r in sorted(sent, key=lambda r: r["sends_per100"], reverse=True)[:1]:
+            if r not in winners:
+                more.append(f"{_quote(r)} got sent {r['sends_per100']:.1f} times per 100 reached, "
+                            f"against your typical {typical_sends:.1f}. Sends drive new reach; find the next one.")
+    if typical_saves is not None:
+        saved = [r for r in big if r["saves_per100"] and r["saves_per100"] >= max(2 * typical_saves, 1)]
+        for r in sorted(saved, key=lambda r: r["saves_per100"], reverse=True)[:1]:
+            if r not in winners:
+                more.append(f"{_quote(r)} got saved {r['saves_per100']:.1f} times per 100 reached. "
+                            f"Saves mean people want to come back to it.")
+    flops = [r for r in base if (r["multiple"] or 0) <= 0.5]
+    if len(flops) >= MIN_GROUP:
+        stop.append(f"{len(flops)} of {len(base)} posts reached half your usual audience or less. "
+                    f"Compare them with the top of the list below before the next batch.")
+    zero = [r for r in base if r.get("shares") == 0 and r.get("saved") == 0]
+    if len(zero) >= MIN_GROUP:
+        stop.append(f"{len(zero)} posts got no sends and no saves. Likes alone don't grow the account.")
+    return more, stop
+
+
 # -- assemble --------------------------------------------------------------------------------------
 def build_data(manager_dir, posts_dir, now=None):
     manager_dir, now = Path(manager_dir), now or dt.datetime.now(dt.timezone.utc)
@@ -323,6 +454,7 @@ def build_data(manager_dir, posts_dir, now=None):
     queue_rows = load_queue(manager_dir / "Queue")
     skip = posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
     latest = weeks[-1] if weeks else None
+    posts = collect_posts(weeks)
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "timezone": NEW_YORK,
@@ -331,7 +463,8 @@ def build_data(manager_dir, posts_dir, now=None):
         "weeks": [{k: v for k, v in w.items() if k not in ("media", "demographics", "errors")} for w in weeks],
         "errors": (latest or {}).get("errors", []),
         "demographics": (latest or {}).get("demographics", {}),
-        "posts": collect_posts(weeks),
+        "posts": posts,
+        "audit": build_audit(raw, posts, now),
         "stories": load_stories(raw / "stories"),
         "grid": load_grid(raw / "grid"),
         "store": _read_json(raw / "shopify.json"),

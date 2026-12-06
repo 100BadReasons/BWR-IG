@@ -77,6 +77,7 @@ print the token.
 | `./ig.sh revoke <post-id>` | Withdraws an approval |
 | `./ig.sh stories [--min-interval 3600]` | Saves the numbers of stories that are up now into `IG/Manager/Reports/raw/stories/` (the scheduler runs it hourly) |
 | `./ig.sh grid [--limit 60]` | Saves the newest live posts and a copy of each cover image into `IG/Manager/Reports/raw/grid/`, for the dashboard's profile view |
+| `./ig.sh audit [--limit 50]` | Saves insights for the newest posts into `IG/Manager/Reports/raw/audit/`. The dashboard ranks them by outlier multiple (reach against the account's median) and shows sends and saves per 100 reached, with "do more" and "stop" notes |
 | `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
 | `./ig.sh publish-due [--dry-run]` | Posts approved posts whose time has come (the scheduler runs this) |

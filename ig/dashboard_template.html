@@ -209,6 +209,15 @@ a.ig-tile { display: block; }
 .holds > .hold .id { font-weight: 700; font-style: oblique; color: var(--accent-text); }
 .holds > .hold b { font-weight: 700; }
 .holds > .hold p { margin: 0; font-size: 13px; color: var(--muted); grid-column: 2; }
+.verdicts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 720px) { .verdicts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.verdict { border-top: 2px solid var(--fg); padding-top: 10px; display: grid; gap: 8px; align-content: start; }
+.verdict.stop { border-top-color: var(--accent); }
+.verdict h3 { margin: 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+.verdict ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.verdict p { margin: 0; color: var(--muted); font-size: 13px; }
+tr.low td { color: var(--muted); }
+td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
 .flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: step; max-width: 62ch; }
 .flow li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 10px; padding: 11px 0; border-top: 1px solid var(--rule); }
 .flow li::before { content: counter(step, decimal-leading-zero); grid-row: span 2; color: var(--accent-text); font-weight: 700; font-style: oblique; font-size: 13px; padding-top: 1px; }
@@ -228,7 +237,7 @@ a.ig-tile { display: block; }
       <div class="followers" id="followers"></div>
     </div>
     <nav class="nav" aria-label="Sections">
-      <a href="#week">The week</a><a href="#posts">Posts</a><a href="#stories">Stories</a>
+      <a href="#week">The week</a><a href="#posts">Posts</a><a href="#audit">Audit</a><a href="#stories">Stories</a>
       <a href="#audience">Audience</a><a href="#store">Store</a><a href="#holds">Holds</a><a href="#how">How it works</a><a href="#instagram">Queue &amp; grid</a>
     </nav>
   </header>
@@ -245,6 +254,12 @@ a.ig-tile { display: block; }
     <div class="sec-head"><h2>Posts<span class="n" id="posts-n"></span></h2></div>
     <p class="note">Numbers as of each week's last pull. Posts keep collecting views for weeks; re-pull a week for fresh ones. The red row has the most saves plus shares.</p>
     <div id="posts-body"></div>
+  </section>
+
+  <section class="sec" id="audit">
+    <div class="sec-head"><h2>Audit<span class="n" id="audit-n"></span></h2></div>
+    <p class="note">Each post against your own typical reach (the median). 2× means it reached twice your usual audience. Sends and saves per 100 people reached say more about what's working than likes or views.</p>
+    <div id="audit-body"></div>
   </section>
 
   <section class="sec" id="stories">
@@ -484,6 +499,73 @@ a.ig-tile { display: block; }
       tb.appendChild(tr);
     });
     t.appendChild(tb); wrap.appendChild(t); $("posts-body").appendChild(wrap);
+  })();
+
+  // ---------- audit ----------
+  (function () {
+    var A = D.audit || {}, rows = A.posts || [], body = $("audit-body");
+    $("audit-n").textContent = rows.length ? rows.length + " posts scored" : "";
+    if (!rows.length) { body.appendChild(empty("No post insights yet", "Run `ig.sh audit` on the Mac, then rebuild the page.")); return; }
+    function r1(v) { return v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1); }
+    var k = el("div", "kpis four");
+    [["Typical reach", fmt(A.median_reach == null ? null : Math.round(A.median_reach)), A.baseline_n + " posts, 3+ days old"],
+     ["Sends / 100 reached", r1(A.typical_sends_per100), "typical post"],
+     ["Saves / 100 reached", r1(A.typical_saves_per100), "typical post"],
+     ["Beat 2×", String(rows.filter(function (r) { return (r.multiple || 0) >= 2; }).length), "of " + rows.length]
+    ].forEach(function (x) {
+      var c = el("div", "kpi"); c.appendChild(el("div", "label", x[0])); c.appendChild(el("div", "value num", x[1]));
+      c.appendChild(el("div", "delta", x[2])); k.appendChild(c);
+    });
+    body.appendChild(k);
+
+    var v = el("div", "verdicts");
+    [["Do more", "more", A.more], ["Stop or rethink", "stop", A.stop]].forEach(function (x) {
+      var b = el("div", "verdict " + x[1]); b.appendChild(el("h3", null, x[0]));
+      if (x[2] && x[2].length) { var ul = el("ul"); x[2].forEach(function (t) { ul.appendChild(el("li", null, t)); }); b.appendChild(ul); }
+      else b.appendChild(el("p", null, "Nothing clear yet. This needs more posts with numbers."));
+      v.appendChild(b);
+    });
+    body.appendChild(v);
+
+    if ((A.formats || []).length) {
+      var fw = el("div", "tbl-wrap"), ft = el("table"), fh = el("thead"), fr = el("tr");
+      [["Format", "l"], ["Posts"], ["× usual reach"], ["Sends / 100"], ["Saves / 100"]].forEach(function (c) { fr.appendChild(el("th", c[1] || "", c[0])); });
+      fh.appendChild(fr); ft.appendChild(fh);
+      var fb = el("tbody");
+      A.formats.forEach(function (f) {
+        var tr = el("tr"); tr.appendChild(el("td", "l", f.name)); tr.appendChild(el("td", "num", String(f.n)));
+        tr.appendChild(el("td", "num r", f.multiple == null ? "—" : r1(f.multiple) + "×"));
+        tr.appendChild(el("td", "num", r1(f.sends_per100))); tr.appendChild(el("td", "num", r1(f.saves_per100)));
+        fb.appendChild(tr);
+      });
+      ft.appendChild(fb); fw.appendChild(ft); body.appendChild(fw);
+    }
+
+    var wrap = el("div", "tbl-wrap"), t = el("table"), thead = el("thead"), hr = el("tr");
+    [["#", "l"], ["Date", "l"], ["Post", "l"], ["Type", "l"], ["Reach"], ["× usual"], ["Sends / 100"], ["Saves / 100"]]
+      .forEach(function (c) { hr.appendChild(el("th", c[1] || "", c[0])); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = el("tbody");
+    rows.forEach(function (p, i) {
+      var m = p.multiple || 0, tr = el("tr", m >= 2 ? "best" : (m && m <= 0.5 ? "low" : ""));
+      tr.appendChild(el("td", "l num", String(i + 1)));
+      tr.appendChild(el("td", "l num", when(p.timestamp)));
+      var cap = el("td", "cap l"), href = safeHref(p.permalink), label = p.caption || "(no caption)";
+      if (href) { var a = el("a", null, label); a.href = href; a.target = "_blank"; a.rel = "noopener"; cap.appendChild(a); }
+      else cap.textContent = label;
+      if (p.settling) cap.appendChild(el("span", "new", "still growing"));
+      tr.appendChild(cap);
+      tr.appendChild(el("td", "l", ({ REELS: "Reel", CAROUSEL_ALBUM: "Carousel", IMAGE: "Photo", VIDEO: "Video" })[p.type] || p.type || ""));
+      tr.appendChild(el("td", "num", fmt(p.reach)));
+      tr.appendChild(el("td", "num r", p.multiple == null ? "—" : r1(p.multiple) + "×"));
+      tr.appendChild(el("td", "num", r1(p.sends_per100)));
+      tr.appendChild(el("td", "num", r1(p.saves_per100)));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); body.appendChild(wrap);
+    var src = A.source === "audit" ? "From `ig.sh audit`, pulled " + when(A.pulled_at, true) + "." :
+      "From the weekly pulls only. Run `ig.sh audit` for the whole grid.";
+    var n = el("p", "note"); appendRich(n, src + " Posts under 3 days old are scored but left out of \"typical\"."); body.appendChild(n);
   })();
 
   // ---------- stories ----------
