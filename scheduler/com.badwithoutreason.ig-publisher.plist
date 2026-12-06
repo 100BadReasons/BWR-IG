@@ -4,10 +4,8 @@
      with `ig.sh approve`, that haven't changed since, and whose time has come), then
      `ig.sh stories` at most hourly (read-only).
      install-scheduler.sh fills in REPO_PATH and loads it.
-     It runs through /bin/bash, as the hand-fixed copy installed on 2026-12-04 does. Run directly,
-     tick.sh got "Operation not permitted" on the iCloud Drive folder (IG/Manager/Queue) and
-     nothing went out. If that error comes back, give /bin/bash Full Disk Access in
-     System Settings > Privacy & Security. -->
+     It starts /bin/bash directly (not via the script's #!/usr/bin/env line), so a Full Disk Access
+     grant for /bin/bash applies to the job. -->
 <plist version="1.0">
 <dict>
   <key>Label</key><string>com.badwithoutreason.ig-publisher</string>
