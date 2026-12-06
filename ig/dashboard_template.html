@@ -36,6 +36,13 @@ h2 .n { color: var(--muted); font-weight: 400; font-style: normal; letter-spacin
 .sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
   border-top: 1px solid var(--rule); padding-top: 12px; }
+.sec-head.toggle { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.sec-head.toggle h2 { display: flex; align-items: baseline; gap: 0; }
+.sec-head.toggle::after { content: ""; width: 8px; height: 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg); align-self: center; margin-right: 4px; transition: transform .15s; }
+.sec.collapsed > .sec-head.toggle::after { transform: rotate(-45deg); }
+.sec.collapsed > :not(.sec-head) { display: none !important; }
+.sec-head.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note { color: var(--muted); font-size: 13px; margin: 0; max-width: 62ch; }
 .num { font-variant-numeric: tabular-nums; }
 code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
@@ -880,6 +887,34 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
     var f = $("foot");
     f.appendChild(el("div", null, "This page shows numbers and previews. It can't post, approve or change anything on the account."));
     var d = el("div"); appendRich(d, "Rebuilt by the weekly manager run (`ig.sh dashboard`). Times are New York."); f.appendChild(d);
+  })();
+
+  // ---------- collapsible sections (left column) ----------
+  (function () {
+    var KEY = "bwr-dash-collapsed", shut = {};
+    try { shut = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { shut = {}; }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(shut)); } catch (e) {} }
+    function set(sec, closed) {
+      sec.classList.toggle("collapsed", closed);
+      var h = sec.querySelector(".sec-head"); if (h) h.setAttribute("aria-expanded", closed ? "false" : "true");
+      if (closed) shut[sec.id] = 1; else delete shut[sec.id];
+    }
+    var secs = document.querySelectorAll(".left > section.sec");
+    Array.prototype.forEach.call(secs, function (sec) {
+      var h = sec.querySelector(".sec-head"); if (!h || !sec.id) return;
+      h.classList.add("toggle"); h.setAttribute("role", "button"); h.tabIndex = 0;
+      set(sec, !!shut[sec.id]);
+      function flip() { set(sec, !sec.classList.contains("collapsed")); save(); }
+      h.addEventListener("click", flip);
+      h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+    });
+    // a jump from the top links opens the section it points at
+    Array.prototype.forEach.call(document.querySelectorAll('.nav a[href^="#"]'), function (a) {
+      a.addEventListener("click", function () {
+        var sec = document.getElementById(a.getAttribute("href").slice(1));
+        if (sec && sec.classList.contains("collapsed")) { set(sec, false); save(); }
+      });
+    });
   })();
 })();
 </script>
