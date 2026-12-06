@@ -3,6 +3,7 @@
 Read-only:   whoami, pull, stories, grid, limit, queue list, queue check, dashboard
 Kendall only (needs a real terminal): approve, revoke
 Publisher:   publish-due (run by the scheduler; posts only approved, unchanged, due items)
+Offline:     comment-check (checks a drafted comment's text; touches nothing)
 """
 import argparse
 import datetime as dt
@@ -138,7 +139,14 @@ def main(argv=None):
     r.add_argument("post_id")
     pd = sub.add_parser("publish-due", help="publish approved posts whose time has come")
     pd.add_argument("--dry-run", action="store_true")
+    cc = sub.add_parser("comment-check", help="check a drafted comment against the mechanical rules (offline)")
+    cc.add_argument("comment")
+    cc.add_argument("--reply", action="store_true", help="a reply under one of our own posts")
     args = p.parse_args(argv)
+    if args.cmd == "comment-check":
+        from . import comment_check
+
+        return comment_check.main(args.comment, reply=args.reply)
     cfg = Config()
     handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "grid": cmd_grid,
                "dashboard": cmd_dashboard,

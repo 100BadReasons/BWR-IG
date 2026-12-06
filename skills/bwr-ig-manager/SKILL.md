@@ -1,6 +1,6 @@
 ---
 name: bwr-ig-manager
-description: Run the Bad Without Reason Instagram (@badwithoutreason) as its manager - the weekly plan, the HOLD list, building and reviewing a batch of posts and the week's stories through the bwr-ig-content / bwr-ig-stories / bwr-ig-brand-qa / bwr-ig-analytics subagents, and one approval brief for the owner. Use when the user says /bwr-ig-manager, asks what to post next, asks for the weekly Instagram report or approval brief, asks to build or review a batch of IG posts, or says a post went up. Never publishes; never clears a HOLD. Not for writing one caption (bwr-voice), grading one photo (bwr-photoshop-style) or a 3D video (bwr-motion).
+description: Run the Bad Without Reason Instagram (@badwithoutreason) as its manager - the weekly plan, the HOLD list, building and reviewing a batch of posts and the week's stories through the bwr-ig-content / bwr-ig-stories / bwr-ig-brand-qa / bwr-ig-analytics subagents, and one approval brief for the owner. Use when the user says /bwr-ig-manager, asks what to post next, asks for the weekly Instagram report or approval brief, asks to build or review a batch of IG posts, or says a post went up. Never publishes; never clears a HOLD. Not for writing one caption (bwr-voice), drafting comments (bwr-ig-comment), grading one photo (bwr-photoshop-style) or a 3D video (bwr-motion).
 ---
 
 # BWR Instagram manager
