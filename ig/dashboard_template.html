@@ -36,6 +36,13 @@ h2 .n { color: var(--muted); font-weight: 400; font-style: normal; letter-spacin
 .sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; min-width: 0; }
 .sec-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
   border-top: 1px solid var(--rule); padding-top: 12px; }
+.sec-head.toggle { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+.sec-head.toggle h2 { display: flex; align-items: baseline; gap: 0; }
+.sec-head.toggle::after { content: ""; width: 8px; height: 8px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(45deg); align-self: center; margin-right: 4px; transition: transform .15s; }
+.sec.collapsed > .sec-head.toggle::after { transform: rotate(-45deg); }
+.sec.collapsed > :not(.sec-head) { display: none !important; }
+.sec-head.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .note { color: var(--muted); font-size: 13px; margin: 0; max-width: 62ch; }
 .num { font-variant-numeric: tabular-nums; }
 code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
@@ -209,6 +216,15 @@ a.ig-tile { display: block; }
 .holds > .hold .id { font-weight: 700; font-style: oblique; color: var(--accent-text); }
 .holds > .hold b { font-weight: 700; }
 .holds > .hold p { margin: 0; font-size: 13px; color: var(--muted); grid-column: 2; }
+.verdicts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+@media (min-width: 720px) { .verdicts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.verdict { border-top: 2px solid var(--fg); padding-top: 10px; display: grid; gap: 8px; align-content: start; }
+.verdict.stop { border-top-color: var(--accent); }
+.verdict h3 { margin: 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; }
+.verdict ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.verdict p { margin: 0; color: var(--muted); font-size: 13px; }
+tr.low td { color: var(--muted); }
+td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-left: 6px; }
 .flow { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; counter-reset: step; max-width: 62ch; }
 .flow li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 2px 10px; padding: 11px 0; border-top: 1px solid var(--rule); }
 .flow li::before { content: counter(step, decimal-leading-zero); grid-row: span 2; color: var(--accent-text); font-weight: 700; font-style: oblique; font-size: 13px; padding-top: 1px; }
@@ -228,7 +244,7 @@ a.ig-tile { display: block; }
       <div class="followers" id="followers"></div>
     </div>
     <nav class="nav" aria-label="Sections">
-      <a href="#week">The week</a><a href="#posts">Posts</a><a href="#stories">Stories</a>
+      <a href="#week">The week</a><a href="#posts">Posts</a><a href="#audit">Audit</a><a href="#stories">Stories</a>
       <a href="#audience">Audience</a><a href="#store">Store</a><a href="#holds">Holds</a><a href="#how">How it works</a><a href="#instagram">Queue &amp; grid</a>
     </nav>
   </header>
@@ -245,6 +261,12 @@ a.ig-tile { display: block; }
     <div class="sec-head"><h2>Posts<span class="n" id="posts-n"></span></h2></div>
     <p class="note">Numbers as of each week's last pull. Posts keep collecting views for weeks; re-pull a week for fresh ones. The red row has the most saves plus shares.</p>
     <div id="posts-body"></div>
+  </section>
+
+  <section class="sec" id="audit">
+    <div class="sec-head"><h2>Audit<span class="n" id="audit-n"></span></h2></div>
+    <p class="note">Each post against your own typical reach (the median). 2× means it reached twice your usual audience. Sends and saves per 100 people reached (all of them over all reach) say more about what's working than likes or views.</p>
+    <div id="audit-body"></div>
   </section>
 
   <section class="sec" id="stories">
@@ -486,6 +508,73 @@ a.ig-tile { display: block; }
     t.appendChild(tb); wrap.appendChild(t); $("posts-body").appendChild(wrap);
   })();
 
+  // ---------- audit ----------
+  (function () {
+    var A = D.audit || {}, rows = A.posts || [], body = $("audit-body");
+    $("audit-n").textContent = rows.length ? rows.length + " posts scored" : "";
+    if (!rows.length) { body.appendChild(empty("No post insights yet", "Run `ig.sh audit` on the Mac, then rebuild the page.")); return; }
+    function r1(v) { return v == null ? "—" : (Math.round(v * 10) / 10).toFixed(1); }
+    var k = el("div", "kpis four");
+    [["Typical reach", fmt(A.median_reach == null ? null : Math.round(A.median_reach)), A.baseline_n + " posts, 3+ days old"],
+     ["Sends / 100 reached", r1(A.typical_sends_per100), (A.any_sends || 0) + " of " + A.baseline_n + " posts got any"],
+     ["Saves / 100 reached", r1(A.typical_saves_per100), (A.any_saves || 0) + " of " + A.baseline_n + " posts got any"],
+     ["Beat 2×", String(rows.filter(function (r) { return (r.multiple || 0) >= 2; }).length), "of " + rows.length]
+    ].forEach(function (x) {
+      var c = el("div", "kpi"); c.appendChild(el("div", "label", x[0])); c.appendChild(el("div", "value num", x[1]));
+      c.appendChild(el("div", "delta", x[2])); k.appendChild(c);
+    });
+    body.appendChild(k);
+
+    var v = el("div", "verdicts");
+    [["Do more", "more", A.more], ["Stop or rethink", "stop", A.stop]].forEach(function (x) {
+      var b = el("div", "verdict " + x[1]); b.appendChild(el("h3", null, x[0]));
+      if (x[2] && x[2].length) { var ul = el("ul"); x[2].forEach(function (t) { ul.appendChild(el("li", null, t)); }); b.appendChild(ul); }
+      else b.appendChild(el("p", null, "Nothing clear yet. This needs more posts with numbers."));
+      v.appendChild(b);
+    });
+    body.appendChild(v);
+
+    if ((A.formats || []).length) {
+      var fw = el("div", "tbl-wrap"), ft = el("table"), fh = el("thead"), fr = el("tr");
+      [["Format", "l"], ["Posts"], ["× usual reach"], ["Sends / 100"], ["Saves / 100"]].forEach(function (c) { fr.appendChild(el("th", c[1] || "", c[0])); });
+      fh.appendChild(fr); ft.appendChild(fh);
+      var fb = el("tbody");
+      A.formats.forEach(function (f) {
+        var tr = el("tr"); tr.appendChild(el("td", "l", f.name)); tr.appendChild(el("td", "num", String(f.n)));
+        tr.appendChild(el("td", "num r", f.multiple == null ? "—" : r1(f.multiple) + "×"));
+        tr.appendChild(el("td", "num", r1(f.sends_per100))); tr.appendChild(el("td", "num", r1(f.saves_per100)));
+        fb.appendChild(tr);
+      });
+      ft.appendChild(fb); fw.appendChild(ft); body.appendChild(fw);
+    }
+
+    var wrap = el("div", "tbl-wrap"), t = el("table"), thead = el("thead"), hr = el("tr");
+    [["#", "l"], ["Date", "l"], ["Post", "l"], ["Type", "l"], ["Reach"], ["× usual"], ["Sends / 100"], ["Saves / 100"]]
+      .forEach(function (c) { hr.appendChild(el("th", c[1] || "", c[0])); });
+    thead.appendChild(hr); t.appendChild(thead);
+    var tb = el("tbody");
+    rows.forEach(function (p, i) {
+      var m = p.multiple || 0, tr = el("tr", m >= 2 ? "best" : (m && m <= 0.5 ? "low" : ""));
+      tr.appendChild(el("td", "l num", String(i + 1)));
+      tr.appendChild(el("td", "l num", when(p.timestamp)));
+      var cap = el("td", "cap l"), href = safeHref(p.permalink), label = p.caption || "(no caption)";
+      if (href) { var a = el("a", null, label); a.href = href; a.target = "_blank"; a.rel = "noopener"; cap.appendChild(a); }
+      else cap.textContent = label;
+      if (p.settling) cap.appendChild(el("span", "new", "still growing"));
+      tr.appendChild(cap);
+      tr.appendChild(el("td", "l", ({ REELS: "Reel", CAROUSEL_ALBUM: "Carousel", IMAGE: "Photo", VIDEO: "Video" })[p.type] || p.type || ""));
+      tr.appendChild(el("td", "num", fmt(p.reach)));
+      tr.appendChild(el("td", "num r", p.multiple == null ? "—" : r1(p.multiple) + "×"));
+      tr.appendChild(el("td", "num", r1(p.sends_per100)));
+      tr.appendChild(el("td", "num", r1(p.saves_per100)));
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); wrap.appendChild(t); body.appendChild(wrap);
+    var src = A.source === "audit" ? "From `ig.sh audit`, pulled " + when(A.pulled_at, true) + "." :
+      "From the weekly pulls only. Run `ig.sh audit` for the whole grid.";
+    var n = el("p", "note"); appendRich(n, src + " Posts under 3 days old are scored but left out of \"typical\"."); body.appendChild(n);
+  })();
+
   // ---------- stories ----------
   (function () {
     var s = D.stories || [];
@@ -622,13 +711,16 @@ a.ig-tile { display: block; }
   (function () {
     var root = $("ig"), handle = (D.account && D.account.username) || "badwithoutreason";
     // newest first, as the grid will read: built-but-unscheduled posts go up after everything queued
-    var built = (D.built || []).slice().sort(function (a, b) { return a.batch === b.batch ? b.number - a.number : (a.batch < b.batch ? 1 : -1); });
+    var built = (D.built || []).slice().sort(function (a, b) {
+      var ka = a.batch_date || a.batch, kb = b.batch_date || b.batch;
+      return ka === kb ? b.number - a.number : (ka < kb ? 1 : -1); });
     var queued = (D.queue || []).filter(function (r) { return r.state !== "published"; })
       .sort(function (a, b) { return (b.publish_at || "") < (a.publish_at || "") ? -1 : 1; });
     var items = built.map(function (p) {
       return { title: p.name, format: p.format, images: p.images || [], caption: p.caption, slides: p.slides, folder: p.folder,
-        tag: p.holds && p.holds.length ? ["Hold", "hold"] : ["Not queued", ""], holds: p.holds || [],
-        when: "Not queued · batch " + p.batch + " #" + p.number, cmd: null, problems: [] };
+        tag: p.stage === "raw" ? ["Not built", "wait"] : p.holds && p.holds.length ? ["Hold", "hold"] : ["Not queued", ""], holds: p.holds || [],
+        when: p.stage === "raw" ? "New in batch " + p.batch + " · " + (p.slides || [])[0] + " · not built yet: needs an edit, Brand QA and a caption"
+          : "Not queued · batch " + p.batch + " #" + p.number, cmd: null, problems: [] };
     }).concat(queued.map(function (r) {
       var st = STATE[r.state] || [r.state, r.state.indexOf("missed") === 0 ? "bad" : ""];
       var needs = r.state === "waiting for approval" || r.state === "changed since approval";
@@ -798,6 +890,34 @@ a.ig-tile { display: block; }
     var f = $("foot");
     f.appendChild(el("div", null, "This page shows numbers and previews. It can't post, approve or change anything on the account."));
     var d = el("div"); appendRich(d, "Rebuilt by the weekly manager run (`ig.sh dashboard`). Times are New York."); f.appendChild(d);
+  })();
+
+  // ---------- collapsible sections (left column) ----------
+  (function () {
+    var KEY = "bwr-dash-collapsed", shut = {};
+    try { shut = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { shut = {}; }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(shut)); } catch (e) {} }
+    function set(sec, closed) {
+      sec.classList.toggle("collapsed", closed);
+      var h = sec.querySelector(".sec-head"); if (h) h.setAttribute("aria-expanded", closed ? "false" : "true");
+      if (closed) shut[sec.id] = 1; else delete shut[sec.id];
+    }
+    var secs = document.querySelectorAll(".left > section.sec");
+    Array.prototype.forEach.call(secs, function (sec) {
+      var h = sec.querySelector(".sec-head"); if (!h || !sec.id) return;
+      h.classList.add("toggle"); h.setAttribute("role", "button"); h.tabIndex = 0;
+      set(sec, !!shut[sec.id]);
+      function flip() { set(sec, !sec.classList.contains("collapsed")); save(); }
+      h.addEventListener("click", flip);
+      h.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } });
+    });
+    // a jump from the top links opens the section it points at
+    Array.prototype.forEach.call(document.querySelectorAll('.nav a[href^="#"]'), function (a) {
+      a.addEventListener("click", function () {
+        var sec = document.getElementById(a.getAttribute("href").slice(1));
+        if (sec && sec.classList.contains("collapsed")) { set(sec, false); save(); }
+      });
+    });
   })();
 })();
 </script>

@@ -141,3 +141,27 @@ def save_grid(graph, manager_dir, limit=60):
         "pulled_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "media": rows, "errors": errors}, indent=2, ensure_ascii=False))
     return len(rows), errors
+
+
+def save_audit(graph, manager_dir, limit=50):
+    """Insights for the newest posts on the grid, for the dashboard's audit (outliers, sends and saves per reach).
+
+    Read-only. Writes Reports/raw/audit/audit.json. Returns (number of posts, list of errors).
+    """
+    out_dir = manager_dir / "Reports" / "raw" / "audit"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows, errors = [], []
+    for m in graph.recent_media(limit=limit):
+        row = {k: m.get(k) for k in ("id", "timestamp", "media_type", "media_product_type", "permalink",
+                                     "like_count", "comments_count")}
+        row["caption_first_line"] = ((m.get("caption") or "").strip().splitlines() or [""])[0][:160]
+        try:
+            row["metrics"], row["unsupported"] = graph.media_insights(m)
+        except ApiError as e:
+            row["metrics"], row["unsupported"] = {}, []
+            errors.append({"what": f"insights {m.get('id')}", "error": str(e)})
+        rows.append(row)
+    (out_dir / "audit.json").write_text(json.dumps({
+        "pulled_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "media": rows, "errors": errors}, indent=2, ensure_ascii=False))
+    return len(rows), errors

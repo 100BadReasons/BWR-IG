@@ -12,6 +12,7 @@ Inputs (all optional; a missing one becomes an empty state on the page):
   IG/Manager/Queue/<post-id>/             the publish queue
   IG/Manager/holds.md, posted.md
   Brand DNA/Instagram/Posts/<date>/<NN name>/   built posts, previewed until they're queued or posted
+  Brand DNA/Instagram/Posts/<date>/<files>       new footage with no post folders yet, shown as not built
 
 Slides are shrunk to small previews. Nothing from an `originals/` folder is ever read.
 """
@@ -58,9 +59,14 @@ def _key(text):
     return t.lstrip("0")
 
 
-def _safe_image(path):
+def _safe_source(path, exts):
     p = Path(path)
-    return p.suffix.lower() in (".jpg", ".jpeg") and "originals" not in p.parts and p.exists()
+    return p.suffix.lower() in exts and "originals" not in p.parts and p.exists()
+
+
+def _safe_image(path):
+    # .png covers Quick Look's video stills; .heic/.tif raw photos dropped straight into a batch
+    return _safe_source(path, (".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff"))
 
 
 def preview_data_uri(path, px=PREVIEW_PX):
@@ -280,15 +286,70 @@ def _reel_file(post):
     return vids[0] if len(vids) == 1 else None
 
 
+IMAGE_EXT = (".jpg", ".jpeg", ".png", ".heic", ".tif", ".tiff")
+
+
+def _batch_date(name):
+    """2026-11-29 or 2026-12-2 -> a date; anything else (Archive, _house-grade) -> None."""
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", name)
+    if not m:
+        return None
+    try:
+        return dt.date(*map(int, m.groups()))
+    except ValueError:
+        return None
+
+
+def video_preview_uri(path, px=PREVIEW_PX):
+    """A still from a video, via macOS Quick Look (`qlmanage`); None elsewhere."""
+    if not _safe_source(path, VIDEO_EXT):
+        return None
+    ql = shutil.which("qlmanage")
+    if not ql:
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            subprocess.run([ql, "-t", "-s", str(px * 2), "-o", tmp, str(path)], capture_output=True, timeout=60)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        thumbs = list(Path(tmp).glob("*.png"))
+        return preview_data_uri(thumbs[0], px) if thumbs else None
+
+
+def _raw_items(batch, when):
+    """Loose photos and videos in a batch that has no numbered post folders yet: new footage, not built."""
+    out = []
+    files = sorted(p for p in batch.iterdir() if p.is_file() and not p.name.startswith((".", "_"))
+                   and p.suffix.lower() in IMAGE_EXT + VIDEO_EXT)
+    for i, f in enumerate(files, 1):
+        video = f.suffix.lower() in VIDEO_EXT
+        uri = video_preview_uri(f) if video else preview_data_uri(f)
+        out.append({
+            "batch": batch.name, "batch_date": when.isoformat(), "number": i, "name": f.stem, "stage": "raw",
+            "format": "REELS" if video else "IMAGE", "folder": str(batch), "caption": "",
+            "slides": [f.name], "holds": [], "images": [uri] if uri else [],
+        })
+    return out
+
+
 def load_built_posts(posts_dir, holds, skip_folders):
-    """Posts built in Brand DNA/Instagram/Posts that aren't queued or posted yet."""
+    """Posts in Brand DNA/Instagram/Posts that aren't queued or posted yet.
+
+    Numbered folders (`04 Grip release`) are built posts. A dated batch with no numbered folders yet
+    (raw footage dropped straight in) shows its files as "not built", so new shoots don't go unseen.
+    """
     out = []
     root = Path(posts_dir)
     if not root.exists():
         return out
-    for batch in sorted((p for p in root.iterdir() if p.is_dir() and re.match(r"\d{4}-\d{2}-\d{2}", p.name)),
-                        reverse=True):
-        for post in sorted(p for p in batch.iterdir() if p.is_dir() and re.match(r"\d+ ", p.name)):
+    batches = sorted(((d, p) for p in root.iterdir() if p.is_dir() for d in [_batch_date(p.name)] if d),
+                     key=lambda dp: dp[0], reverse=True)
+    for when, batch in batches:
+        posts = sorted(p for p in batch.iterdir() if p.is_dir() and re.match(r"\d+ ", p.name))
+        if not posts:
+            out.extend(_raw_items(batch, when))
+            continue
+        for post in posts:
             if str(post) in skip_folders:
                 continue
             slides = sorted(p for p in post.iterdir()
@@ -304,13 +365,156 @@ def load_built_posts(posts_dir, holds, skip_folders):
             cap = post / "caption.txt"
             num, _, name = post.name.partition(" ")
             out.append({
-                "batch": batch.name, "number": int(num), "name": name, "format": fmt, "folder": str(post),
+                "batch": batch.name, "batch_date": when.isoformat(), "number": int(num), "name": name,
+                "stage": "built", "format": fmt, "folder": str(post),
                 "caption": cap.read_text().strip() if cap.exists() else "",
                 "slides": [p.name for p in (slides if fmt != "REELS" else [reel])],
                 "holds": holds_for(_key(post.name), holds),
                 "images": [u for u in (preview_data_uri(p) for p in shown) if u],
             })
     return out
+
+
+# -- audit: which posts beat the account's own typical reach, and what people send and save --------
+FORMAT_NAMES = {"REELS": "Reels", "CAROUSEL_ALBUM": "Carousels", "IMAGE": "Single photos", "VIDEO": "Videos"}
+MATURE_DAYS = 3      # newer posts are still collecting reach; they're scored but not part of the baseline
+MIN_GROUP = 3        # fewer posts than this in a group: no verdict on it
+
+
+def _median(vals):
+    vals = sorted(v for v in vals if v is not None)
+    if not vals:
+        return None
+    mid = len(vals) // 2
+    return vals[mid] if len(vals) % 2 else (vals[mid - 1] + vals[mid]) / 2
+
+
+def _ts(iso):
+    try:
+        return dt.datetime.strptime(iso, "%Y-%m-%dT%H:%M:%S%z")
+    except (TypeError, ValueError):
+        try:
+            return dt.datetime.fromisoformat(iso)
+        except (TypeError, ValueError):
+            return None
+
+
+def _r1(v):
+    """One decimal, halves rounded up, so the page and the notes show the same number."""
+    return None if v is None else float(int(v * 10 + 0.5 + 1e-9)) / 10
+
+
+def _per100(n, reach):
+    return round(100 * n / reach, 1) if n is not None and reach else None
+
+
+def build_audit(raw, posts, now):
+    """Rank posts by their outlier multiple (reach / the account's median reach) and per-reach sends and saves.
+
+    Uses Reports/raw/audit/audit.json (`ig.sh audit`) when it exists, else the posts from the weekly pulls.
+    """
+    src = _read_json(Path(raw) / "audit" / "audit.json")
+    rows = []
+    if src and src.get("media"):
+        for m in src["media"]:
+            met = m.get("metrics") or {}
+            rows.append({
+                "id": m.get("id"), "timestamp": m.get("timestamp"), "permalink": m.get("permalink"),
+                "type": "REELS" if m.get("media_product_type") == "REELS" else m.get("media_type"),
+                "caption": m.get("caption_first_line") or "",
+                "reach": _num(met.get("reach")), "views": _num(met.get("views")),
+                "likes": _num(met.get("likes")), "comments": _num(met.get("comments")),
+                "saved": _num(met.get("saved")), "shares": _num(met.get("shares")),
+                "follows": _num(met.get("follows")),
+            })
+        pulled_at, source = src.get("pulled_at"), "audit"
+    else:
+        rows = [dict(p) for p in posts]
+        pulled_at, source = max((p.get("pulled_at") or "" for p in posts), default=None), "weekly pulls"
+    rows = [r for r in rows if r.get("reach")]
+    for r in rows:
+        t = _ts(r.get("timestamp"))
+        r["age_days"] = round((now - t).total_seconds() / 86400, 1) if t else None
+        r["settling"] = r["age_days"] is not None and r["age_days"] < MATURE_DAYS
+    base = [r for r in rows if not r["settling"]]
+    median_reach = _median(r["reach"] for r in base)
+    for r in rows:
+        r["multiple"] = _r1(r["reach"] / median_reach) if median_reach else None
+        r["sends_per100"] = _per100(r.get("shares"), r["reach"])
+        r["saves_per100"] = _per100(r.get("saved"), r["reach"])
+    rows.sort(key=lambda r: (r["multiple"] or 0, r["sends_per100"] or 0), reverse=True)
+
+    # most posts get no sends or saves at all, so a median would read 0.0: use the account-wide rate
+    # (all sends / all reach) and how many posts got any
+    reach_sum = sum(r["reach"] for r in base)
+    typical_sends = _per100(sum(r.get("shares") or 0 for r in base), reach_sum) if base else None
+    typical_saves = _per100(sum(r.get("saved") or 0 for r in base), reach_sum) if base else None
+    any_sends = sum(1 for r in base if r.get("shares"))
+    any_saves = sum(1 for r in base if r.get("saved"))
+    formats = []
+    for t in sorted({r["type"] for r in base if r.get("type")}):
+        g = [r for r in base if r["type"] == t]
+        formats.append({"type": t, "name": FORMAT_NAMES.get(t, t), "n": len(g),
+                        "multiple": _r1(_median(r["multiple"] for r in g)),
+                        "sends_per100": _per100(sum(r.get("shares") or 0 for r in g), sum(r["reach"] for r in g)),
+                        "saves_per100": _per100(sum(r.get("saved") or 0 for r in g), sum(r["reach"] for r in g))})
+    more, stop = _audit_notes(base, formats, typical_sends, typical_saves, median_reach)
+    return {
+        "source": source, "pulled_at": pulled_at, "scored": len(rows), "baseline_n": len(base),
+        "median_reach": median_reach, "typical_sends_per100": typical_sends, "typical_saves_per100": typical_saves,
+        "any_sends": any_sends, "any_saves": any_saves,
+        "formats": formats, "posts": rows, "more": more, "stop": stop,
+    }
+
+
+def _quote(r):
+    c = (r.get("caption") or "").strip()
+    return f"“{c[:60]}{'…' if len(c) > 60 else ''}”" if c else "the no-caption post"
+
+
+def _audit_notes(base, formats, typical_sends, typical_saves, median_reach):
+    """Plain-language 'do more' and 'stop or rethink' notes. Each says how many posts it rests on."""
+    more, stop = [], []
+    if len(base) < MIN_GROUP:
+        return more, stop
+    judged = [f for f in formats if f["n"] >= MIN_GROUP and f["multiple"] is not None]
+    if len(judged) >= 2:
+        judged.sort(key=lambda f: f["multiple"], reverse=True)
+        top, low = judged[0], judged[-1]
+        if top["multiple"] >= 1.15:
+            more.append(f"{top['name']}: a typical one reaches {top['multiple']:.1f}× your usual audience "
+                        f"({top['n']} posts).")
+        if low["multiple"] <= 0.85 and low is not top:
+            stop.append(f"{low['name']}: a typical one reaches only {low['multiple']:.1f}× your usual audience "
+                        f"({low['n']} posts). Post fewer, or change how you make them.")
+    winners = [r for r in base if (r["multiple"] or 0) >= 2]
+    for r in sorted(winners, key=lambda r: r["multiple"], reverse=True)[:2]:
+        extra = ""
+        if r["sends_per100"] and typical_sends and r["sends_per100"] > typical_sends:
+            extra = f", and people sent it {r['sends_per100']:.1f} times per 100 reached"
+        more.append(f"Make more like {_quote(r)}: {r['multiple']:.1f}× your usual reach{extra}.")
+    # a rate on a post few people saw is noise: only posts that reached at least a typical audience count
+    big = [r for r in base if median_reach and r["reach"] >= median_reach]
+    if typical_sends is not None:
+        sent = [r for r in big if r["sends_per100"] and r["sends_per100"] >= max(2 * typical_sends, 1)]
+        for r in sorted(sent, key=lambda r: r["sends_per100"], reverse=True)[:1]:
+            if r not in winners:
+                more.append(f"{_quote(r)} got sent {r['sends_per100']:.1f} times per 100 reached, "
+                            f"against {typical_sends:.1f} across your posts. Sends drive new reach; find the next one.")
+    if typical_saves is not None:
+        saved = [r for r in big if r["saves_per100"] and r["saves_per100"] >= max(2 * typical_saves, 1)]
+        for r in sorted(saved, key=lambda r: r["saves_per100"], reverse=True)[:1]:
+            if r not in winners:
+                more.append(f"{_quote(r)} got saved {r['saves_per100']:.1f} times per 100 reached, "
+                            f"against {typical_saves:.1f} across your posts. Saves mean people want to come back to it.")
+    flops = [r for r in base if (r["multiple"] or 0) <= 0.5]
+    if len(flops) >= MIN_GROUP:
+        stop.append(f"{len(flops)} of {len(base)} posts reached half your usual audience or less. "
+                    f"Compare them with the top of the list below before the next batch.")
+    zero = [r for r in base if r.get("shares") == 0 and r.get("saved") == 0]
+    if len(zero) >= MIN_GROUP:
+        stop.append(f"{len(zero)} posts got no sends and no saves. Likes alone don't grow the account.")
+    return more, stop
 
 
 # -- assemble --------------------------------------------------------------------------------------
@@ -323,6 +527,7 @@ def build_data(manager_dir, posts_dir, now=None):
     queue_rows = load_queue(manager_dir / "Queue")
     skip = posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
     latest = weeks[-1] if weeks else None
+    posts = collect_posts(weeks)
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "timezone": NEW_YORK,
@@ -331,7 +536,8 @@ def build_data(manager_dir, posts_dir, now=None):
         "weeks": [{k: v for k, v in w.items() if k not in ("media", "demographics", "errors")} for w in weeks],
         "errors": (latest or {}).get("errors", []),
         "demographics": (latest or {}).get("demographics", {}),
-        "posts": collect_posts(weeks),
+        "posts": posts,
+        "audit": build_audit(raw, posts, now),
         "stories": load_stories(raw / "stories"),
         "grid": load_grid(raw / "grid"),
         "store": _read_json(raw / "shopify.json"),
