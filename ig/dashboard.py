@@ -11,8 +11,8 @@ Inputs (all optional; a missing one becomes an empty state on the page):
   IG/Manager/Reports/raw/shopify.json     written by the analytics agent from the Shopify connector
   IG/Manager/Queue/<post-id>/             the publish queue
   IG/Manager/holds.md, posted.md
-  Brand DNA/Instagram/Posts/<date>/<NN name>/   built posts, previewed until they're queued or posted
-  Brand DNA/Instagram/Posts/<date>/<files>       new footage with no post folders yet, shown as not built
+  Brand DNA/Instagram/Posts/<date>/<NN name>/   posts, previewed until they're queued or posted
+  Brand DNA/Instagram/Posts/<date>/<files>       finished photos or videos dropped straight in, one post each
 
 Slides are shrunk to small previews. Nothing from an `originals/` folder is ever read.
 """
@@ -317,7 +317,7 @@ def video_preview_uri(path, px=PREVIEW_PX):
 
 
 def _raw_items(batch, when):
-    """Loose photos and videos in a batch that has no numbered post folders yet: new footage, not built."""
+    """Finished photos and videos dropped straight into a batch with no numbered folders: one post each."""
     out = []
     files = sorted(p for p in batch.iterdir() if p.is_file() and not p.name.startswith((".", "_"))
                    and p.suffix.lower() in IMAGE_EXT + VIDEO_EXT)
@@ -325,7 +325,7 @@ def _raw_items(batch, when):
         video = f.suffix.lower() in VIDEO_EXT
         uri = video_preview_uri(f) if video else preview_data_uri(f)
         out.append({
-            "batch": batch.name, "batch_date": when.isoformat(), "number": i, "name": f.stem, "stage": "raw",
+            "batch": batch.name, "batch_date": when.isoformat(), "number": i, "name": f.stem, "stage": "loose",
             "format": "REELS" if video else "IMAGE", "folder": str(batch), "caption": "",
             "slides": [f.name], "holds": [], "images": [uri] if uri else [],
         })
@@ -335,8 +335,8 @@ def _raw_items(batch, when):
 def load_built_posts(posts_dir, holds, skip_folders):
     """Posts in Brand DNA/Instagram/Posts that aren't queued or posted yet.
 
-    Numbered folders (`04 Grip release`) are built posts. A dated batch with no numbered folders yet
-    (raw footage dropped straight in) shows its files as "not built", so new shoots don't go unseen.
+    Numbered folders (`04 Grip release`) are posts. A dated batch with no numbered folders (an edited
+    reel dropped straight in, say) shows each file as its own post, so new work doesn't go unseen.
     """
     out = []
     root = Path(posts_dir)
