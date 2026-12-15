@@ -265,6 +265,7 @@ def load_queue(queue_dir):
             "collaborators": d.get("collaborators") or [], "permalink": res.get("permalink"),
             "error": res.get("error") if state == "failed" else None,
             "folders": sorted({str(p.parent) for p in files}),
+            "files": [str(p) for p in files],
             "slides": [p.name for p in files],
             "images": [u for u in (preview_data_uri(p) for p in shown) if u],
         })
@@ -316,11 +317,14 @@ def video_preview_uri(path, px=PREVIEW_PX):
         return preview_data_uri(thumbs[0], px) if thumbs else None
 
 
-def _raw_items(batch, when):
-    """Finished photos and videos dropped straight into a batch with no numbered folders: one post each."""
+def _raw_items(batch, when, skip_files=frozenset()):
+    """Finished photos and videos dropped straight into a batch with no numbered folders: one post each.
+
+    A file that's already queued or posted isn't shown again as built.
+    """
     out = []
     files = sorted(p for p in batch.iterdir() if p.is_file() and not p.name.startswith((".", "_"))
-                   and p.suffix.lower() in IMAGE_EXT + VIDEO_EXT)
+                   and p.suffix.lower() in IMAGE_EXT + VIDEO_EXT and str(p) not in skip_files)
     for i, f in enumerate(files, 1):
         video = f.suffix.lower() in VIDEO_EXT
         uri = video_preview_uri(f) if video else preview_data_uri(f)
@@ -347,7 +351,7 @@ def load_built_posts(posts_dir, holds, skip_folders):
     for when, batch in batches:
         posts = sorted(p for p in batch.iterdir() if p.is_dir() and re.match(r"\d+ ", p.name))
         if not posts:
-            out.extend(_raw_items(batch, when))
+            out.extend(_raw_items(batch, when, skip_folders))
             continue
         for post in posts:
             if str(post) in skip_folders:
@@ -525,7 +529,8 @@ def build_data(manager_dir, posts_dir, now=None):
     weeks = [w for w in load_weeks(raw) if not w.get("until") or dt.datetime.fromisoformat(w["until"]) <= now]
     holds = load_holds(manager_dir / "holds.md")
     queue_rows = load_queue(manager_dir / "Queue")
-    skip = posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
+    skip = (posted_folders(manager_dir / "posted.md") | {f for r in queue_rows for f in r["folders"]}
+            | {f for r in queue_rows for f in r.get("files", [])})
     latest = weeks[-1] if weeks else None
     posts = collect_posts(weeks)
     return {
