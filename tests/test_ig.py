@@ -422,6 +422,14 @@ class DashboardTest(unittest.TestCase):
         (new / "originals").mkdir(); (new / "originals" / "a.mov").write_bytes(b"v")
         self.assertFalse(dashboard._safe_source(new / "originals" / "a.mov", dashboard.VIDEO_EXT))
 
+    def test_queued_loose_file_is_not_shown_as_built(self):
+        from ig import dashboard
+        new = self.posts / "2026-12-14"; new.mkdir(parents=True)
+        (new / "GlassGrip_ig.mp4").write_bytes(b"video")
+        (new / "Other.mp4").write_bytes(b"video")
+        got = dashboard.load_built_posts(self.posts, [], {str(new / "GlassGrip_ig.mp4")})
+        self.assertEqual([p["name"] for p in got if p["stage"] == "loose"], ["Other"])
+
     def test_holds_match_posts(self):
         from ig import dashboard
         holds = dashboard.load_holds(self.mgr / "holds.md")
