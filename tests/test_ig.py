@@ -430,6 +430,20 @@ class DashboardTest(unittest.TestCase):
         got = dashboard.load_built_posts(self.posts, [], {str(new / "GlassGrip_ig.mp4")})
         self.assertEqual([p["name"] for p in got if p["stage"] == "loose"], ["Other"])
 
+    def test_video_frame_uses_cover_offset(self):
+        import shutil, subprocess, tempfile
+        from ig import dashboard
+        if not shutil.which("ffmpeg"):
+            self.skipTest("no ffmpeg")
+        with tempfile.TemporaryDirectory() as tmp:
+            vid = Path(tmp) / "clip.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=64x64:d=2", "-y", str(vid)], check=True)
+            uri = dashboard.video_frame_uri(vid, 1500)
+            if uri is None:  # no image tool (Pillow or sips) to make the preview
+                self.skipTest("no image tool")
+            self.assertTrue(uri.startswith("data:image/jpeg;base64,"))
+            self.assertIsNone(dashboard.video_frame_uri(Path(tmp) / "originals" / "x.mp4", 0))
+
     def test_holds_match_posts(self):
         from ig import dashboard
         holds = dashboard.load_holds(self.mgr / "holds.md")
