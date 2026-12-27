@@ -256,9 +256,13 @@ def load_queue(queue_dir):
         cover = Path(d["cover"]).expanduser() if d.get("cover") else None
         video = d.get("format") == "REELS" or (d.get("format") == "STORIES" and it.is_video)
         shown = [cover] if video and cover else files
+        frame = None
         if video and not cover:
             guess = files[0].with_name("cover.jpg") if files else None
             shown = [guess] if guess and guess.exists() else []
+            if not shown and files:
+                # no cover image: show the frame the post will use as its cover (thumb_offset_ms), else a still
+                frame = video_frame_uri(files[0], d.get("thumb_offset_ms"))
         rows.append({
             "id": it.id, "format": d.get("format"), "publish_at": d.get("publish_at"), "state": state,
             "problems": problems, "caption": d.get("caption") or d.get("story_text") or "", "review": d.get("review"),
@@ -267,7 +271,7 @@ def load_queue(queue_dir):
             "folders": sorted({str(p.parent) for p in files}),
             "files": [str(p) for p in files],
             "slides": [p.name for p in files],
-            "images": [u for u in (preview_data_uri(p) for p in shown) if u],
+            "images": [u for u in (preview_data_uri(p) for p in shown) if u] or ([frame] if frame else []),
         })
     rows.sort(key=lambda r: r["publish_at"] or "")
     return rows
@@ -315,6 +319,28 @@ def video_preview_uri(path, px=PREVIEW_PX):
             return None
         thumbs = list(Path(tmp).glob("*.png"))
         return preview_data_uri(thumbs[0], px) if thumbs else None
+
+
+def video_frame_uri(path, offset_ms=None, px=PREVIEW_PX):
+    """The frame at offset_ms (the Reel's cover setting) via ffmpeg; else a Quick Look still."""
+    if not _safe_source(path, VIDEO_EXT):
+        return None
+    ff = shutil.which("ffmpeg") or next((c for c in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")
+                                         if Path(c).exists()), None)
+    if ff:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "f.jpg"
+            try:
+                subprocess.run([ff, "-v", "error", "-ss", "%.3f" % ((offset_ms or 0) / 1000), "-i", str(path),
+                                "-frames:v", "1", "-vf", "scale=%d:-2" % (px * 2), "-y", str(out)],
+                               capture_output=True, timeout=60)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            if out.exists() and out.stat().st_size:
+                uri = preview_data_uri(out, px)
+                if uri:
+                    return uri
+    return video_preview_uri(path, px)
 
 
 def _raw_items(batch, when, skip_files=frozenset()):
