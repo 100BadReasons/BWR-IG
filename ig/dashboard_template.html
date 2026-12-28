@@ -479,7 +479,9 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
       if (!MONTHS.length) return noMonths();
       var first = MONTHS[0], cur = MONTHS[MONTHS.length - 1];
       var tot = { views: sum(MONTHS, "views"), profile_views: sum(MONTHS, "profile_views"), website_clicks: sum(MONTHS, "website_clicks"),
-        follows: sum(MONTHS, "follows"), unfollows: sum(MONTHS, "unfollows"), reach: avg(MONTHS, "reach"), accounts_engaged: avg(MONTHS, "accounts_engaged") };
+        follows: sum(MONTHS, "follows"), unfollows: sum(MONTHS, "unfollows"), reach: avg(MONTHS, "reach"),
+        // Instagram sometimes answers 0 engaged accounts for a month that had interactions: leave those months out
+        accounts_engaged: avg(MONTHS.filter(function (m) { return !(m.accounts_engaged === 0 && m.total_interactions > 0); }), "accounts_engaged") };
       var posts = sum(MONTHS, "posts");
       $("week-label").textContent = monthShort(first) + " " + new Date(first.since).getUTCFullYear() + "–" + lastDay(cur) + " " +
         new Date(cur.since).getUTCFullYear() + " \u00b7 " + MONTHS.length + " months" + (posts !== null ? " \u00b7 " + fmt(posts) + " posts" : "");
