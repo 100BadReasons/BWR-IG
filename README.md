@@ -79,6 +79,7 @@ print the token.
 | `./ig.sh stories [--min-interval 3600]` | Saves the numbers of stories that are up now into `IG/Manager/Reports/raw/stories/` (the scheduler runs it hourly) |
 | `./ig.sh grid [--limit 60]` | Saves the newest live posts and a copy of each cover image into `IG/Manager/Reports/raw/grid/`, for the dashboard's profile view |
 | `./ig.sh audit [--limit 50]` | Saves insights for the newest posts into `IG/Manager/Reports/raw/audit/`. The dashboard ranks them by outlier multiple (reach against the account's median) and shows sends and saves per 100 reached, with "do more" and "stop" notes |
+| `./ig.sh months [--count 12]` | Saves account totals for each of the last 12 calendar months (this one to date) into `IG/Manager/Reports/raw/periods/months.json`, for the dashboard's Week / Month / Year dropdown. Views, visits, taps and follows add up; reach and accounts engaged count people once, so a 31-day month uses its last 30 days (Instagram's limit) and the year view shows the average month |
 | `./ig.sh dashboard [--out FILE]` | Builds the phone dashboard page from local files, no API calls (below) |
 | `./ig.sh limit` | How much of Instagram's 24-hour publishing quota is used |
 | `./ig.sh comment-check "<text>" [--reply]` | Offline. Checks a drafted comment for the mechanical rules (length, emoji, "!", capitals, tags, generic words, self-promo, hold words) |

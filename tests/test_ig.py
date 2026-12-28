@@ -104,6 +104,45 @@ class InsightsTest(unittest.TestCase):
         self.assertTrue(path.name == "2026-W48.json" and path.exists())
 
 
+class MonthsTest(unittest.TestCase):
+    def test_months_chunk_long_windows_and_keep_reach_honest(self):
+        import urllib.parse
+        windows = []
+
+        def acct(m, url, d):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            since, until = int(q["since"]), int(q["until"])
+            if until - since > 30 * 86400:
+                return 400, {"error": {"message": "too long", "code": 100}}
+            windows.append((since, until))
+            if q.get("breakdown") == "follow_type":
+                return 200, {"data": [{"name": "follows_and_unfollows", "total_value": {"value": 3, "breakdowns": [
+                    {"results": [{"dimension_values": ["FOLLOWER"], "value": 2},
+                                 {"dimension_values": ["NON_FOLLOWER"], "value": 1}]}]}}]}
+            return 200, {"data": [{"name": q["metric"], "total_value": {"value": 10}}]}
+
+        rules = [
+            (lambda m, u, d: "/1784/media?" in u, (200, {"data": [
+                {"id": "a", "timestamp": "2026-12-05T12:00:00+0000"}, {"id": "b", "timestamp": "2026-11-20T12:00:00+0000"}]})),
+            (lambda m, u, d: "/1784/insights" in u, acct),
+        ]
+        now = dt.datetime(2026, 12, 28, 17, 0, tzinfo=dt.timezone.utc)
+        rep = insights.pull_months(Graph(cfg(Path(tempfile.mkdtemp())), http=FakeHttp(rules)), count=3, now=now)
+        months = {m["month"]: m for m in rep["months"]}
+        self.assertEqual(list(months), ["2026-10", "2026-11", "2026-12"])
+        self.assertEqual(rep["errors"], [])
+        self.assertTrue(all(b - a <= 30 * 86400 for a, b in windows))
+        oct_, nov, dec = months["2026-10"], months["2026-11"], months["2026-12"]
+        self.assertEqual(oct_["reach"], 10)         # 31 days: reach comes from one 30-day window, not a sum
+        self.assertEqual(oct_["reach_note"], "the last 30 days")
+        self.assertEqual(oct_["views"], 20)         # views add up across the two windows
+        self.assertEqual((oct_["follows"], oct_["unfollows"]), (4, 2))
+        self.assertEqual(nov["reach"], 10)          # 30 days: one window
+        self.assertNotIn("reach_note", nov)
+        self.assertTrue(dec["partial"] and dec["until"].startswith("2026-12-28"))
+        self.assertEqual((nov["posts"], dec["posts"]), (1, 1))
+
+
 class QueueTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())

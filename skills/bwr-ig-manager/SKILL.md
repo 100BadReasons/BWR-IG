@@ -51,7 +51,8 @@ https://claude.ai/artifact/Hqzw8BFvB8RywQCQ4duvtZ. It's a claude.ai artifact, so
 1. Update the code first: `git -C ~/Code/BWR-IG pull --ff-only origin main` (stop and tell the owner if
    it refuses). An old checkout rebuilds the page in an old layout over the current one.
 2. Run `~/Code/BWR-IG/ig.sh grid` (saves the newest live posts and their covers for the profile view) and
-   `~/Code/BWR-IG/ig.sh audit` (insights for the newest 50 posts, for the Audit section). Both are read-only.
+   `~/Code/BWR-IG/ig.sh audit` (insights for the newest 50 posts, for the Audit section) and
+   `~/Code/BWR-IG/ig.sh months` (account totals by calendar month, for the Month and Year views). All read-only.
    Then run `~/Code/BWR-IG/ig.sh dashboard --out "$PWD/Instagram/Dashboard/index.html"`. It reads local files
    only (the raw reports, stories, `shopify.json`, the queue, `holds.md`, `posted.md` and the batch
    folders in `Instagram/Posts/`), makes no API calls, and prints what it found.

@@ -65,6 +65,110 @@ def pull_week(graph, year, week):
     return report
 
 
+ADDITIVE = ("views", "profile_views", "website_clicks", "total_interactions")
+UNIQUE = ("reach", "accounts_engaged")   # counted once per person, so they can't be added up across chunks
+MAX_SPAN = dt.timedelta(days=30)         # Instagram refuses a since/until window longer than this
+
+
+def _split(split):
+    follows = sum(v for k, v in split.items() if "NON" not in k.upper())
+    unfollows = sum(v for k, v in split.items() if "NON" in k.upper())
+    return follows, unfollows
+
+
+def _range_totals(graph, start, end):
+    """Account totals for [start, end). Windows over 30 days are pulled in pieces: views, visits, taps,
+    interactions and follows add up; reach and accounts engaged don't, so they come from one window:
+    the whole range if Instagram allows it, else its last 30 days (marked in reach_note)."""
+    chunks, t = [], start
+    while t < end:
+        chunks.append((t, min(t + MAX_SPAN, end)))
+        t = chunks[-1][1]
+    out = {k: None for k in ADDITIVE + UNIQUE}
+    out.update({"follows": None, "unfollows": None})
+    errors = {}
+    for a, b in chunks:
+        try:
+            got, errs = graph.account_insights(int(a.timestamp()), int(b.timestamp()))
+        except ApiError as e:
+            got, errs = {}, {"account_insights": str(e)}
+        errors.update(errs)
+        for k in ADDITIVE:
+            v = got.get(k)
+            if isinstance(v, (int, float)):
+                out[k] = (out[k] or 0) + v
+        if len(chunks) == 1:
+            for k in UNIQUE:
+                v = got.get(k)
+                out[k] = v if isinstance(v, (int, float)) else None
+        split = got.get("follows_and_unfollows_split")
+        if split:
+            f, u = _split(split)
+            out["follows"] = (out["follows"] or 0) + f
+            out["unfollows"] = (out["unfollows"] or 0) + u
+    if len(chunks) > 1:
+        # try the whole range once for the unique counts; if Instagram refuses, use its last 30 days
+        for a, note in ((start, None), (end - MAX_SPAN, "the last 30 days")):
+            try:
+                got, errs = graph.account_insights(int(a.timestamp()), int(end.timestamp()))
+            except ApiError:
+                continue
+            vals = {k: got.get(k) for k in UNIQUE}
+            if any(isinstance(v, (int, float)) for v in vals.values()):
+                out.update({k: v if isinstance(v, (int, float)) else None for k, v in vals.items()})
+                if note:
+                    out["reach_note"] = note
+                break
+        else:
+            out["reach_note"] = "not available for a range this long"
+    return out, errors
+
+
+def pull_months(graph, count=12, now=None):
+    """Account totals for each of the last `count` calendar months (UTC), the current one to date."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    starts = []
+    y, m = today.year, today.month
+    for _ in range(count):
+        starts.append(dt.datetime(y, m, 1, tzinfo=dt.timezone.utc))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    starts.reverse()
+    report = {"pulled_at": now.isoformat(timespec="seconds"), "months": [], "errors": []}
+    try:
+        media = graph.media_between(int(starts[0].timestamp()), int(now.timestamp()))
+    except ApiError as e:
+        report["errors"].append({"what": "media list", "error": str(e)})
+        media = None
+    for start in starts:
+        nxt = dt.datetime(start.year + (start.month == 12), start.month % 12 + 1, 1, tzinfo=dt.timezone.utc)
+        end = min(nxt, today)
+        if end <= start:   # the 1st of the month: nothing complete yet
+            continue
+        totals, errs = _range_totals(graph, start, end)
+        report["errors"].extend({"what": f"{start:%Y-%m}.{k}", "error": v} for k, v in errs.items())
+        posts = None
+        if media is not None:
+            posts = 0
+            for mm in media:
+                try:
+                    t = dt.datetime.strptime(mm.get("timestamp", ""), "%Y-%m-%dT%H:%M:%S%z")
+                except ValueError:
+                    continue
+                posts += start <= t < end
+        report["months"].append(dict(totals, month=f"{start:%Y-%m}", since=start.isoformat(),
+                                     until=end.isoformat(), partial=end < nxt, posts=posts))
+    return report
+
+
+def write_months(report, manager_dir):
+    out_dir = manager_dir / "Reports" / "raw" / "periods"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / "months.json"
+    path.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    return path
+
+
 def write_report(report, manager_dir):
     out_dir = manager_dir / "Reports" / "raw"
     out_dir.mkdir(parents=True, exist_ok=True)

@@ -135,6 +135,15 @@ def load_weeks(raw_dir):
     return weeks
 
 
+def load_months(raw_dir):
+    """Monthly account totals from `ig.sh months` (Reports/raw/periods/months.json), or None."""
+    rep = _read_json(Path(raw_dir) / "periods" / "months.json")
+    if not rep or not rep.get("months"):
+        return None
+    return {"pulled_at": rep.get("pulled_at"), "months": rep["months"],
+            "errors": [e.get("what") for e in rep.get("errors") or []]}
+
+
 def collect_posts(weeks):
     """Every post seen in any pull, newest numbers win (a later re-pull of a week replaces it)."""
     by_id = {}
@@ -565,6 +574,7 @@ def build_data(manager_dir, posts_dir, now=None):
         "account": {k: (latest or {}).get(k) for k in ("username", "followers", "following", "media_count",
                                                         "name", "biography", "website")},
         "weeks": [{k: v for k, v in w.items() if k not in ("media", "demographics", "errors")} for w in weeks],
+        "months": load_months(raw),
         "errors": (latest or {}).get("errors", []),
         "demographics": (latest or {}).get("demographics", {}),
         "posts": posts,

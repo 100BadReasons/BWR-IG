@@ -43,6 +43,15 @@ h2 .n { color: var(--muted); font-weight: 400; font-style: normal; letter-spacin
 .sec.collapsed > .sec-head.toggle::after { transform: rotate(-45deg); }
 .sec.collapsed > :not(.sec-head) { display: none !important; }
 .sec-head.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.period select { font: 400 12px var(--font); letter-spacing: .1em; text-transform: uppercase; color: var(--fg);
+  background: var(--bg); border: 1px solid var(--rule); padding: 6px 26px 6px 10px; border-radius: 0; cursor: pointer;
+  -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: calc(100% - 13px) 50%, calc(100% - 9px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
+.period select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sec.collapsed .period { display: none; }
+#week-title { white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .note { color: var(--muted); font-size: 13px; margin: 0; max-width: 62ch; }
 .num { font-variant-numeric: tabular-nums; }
 code, .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
@@ -252,7 +261,9 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
   <div class="cols">
   <main class="left">
   <section class="sec" id="week">
-    <div class="sec-head"><h2>The week<span class="n" id="week-label"></span></h2></div>
+    <div class="sec-head"><h2><span id="week-title">The week</span><span class="n" id="week-label"></span></h2>
+      <label class="period"><span class="sr">Show stats by</span><select id="period" aria-label="Show stats by">
+        <option value="week">Week</option><option value="month">Month</option><option value="year">Year</option></select></label></div>
     <div id="week-body"></div>
     <div class="charts" id="trend"></div>
   </section>
@@ -378,21 +389,31 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
     if (typeof cur !== "number" || typeof before !== "number") return null;
     return cur - before;
   }
-  if (!last) {
-    $("week-body").appendChild(empty("No stats pulled yet",
-      "On the Mac, run `~/Code/BWR-IG/ig.sh pull`, then the weekly manager run rebuilds this page."));
-  } else {
-    $("week-label").textContent = weekRange(last) + " · " + last.week;
+  var MONTHS = (D.months && D.months.months) || [];
+  var mf = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short" });
+  var mfl = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "long", year: "numeric" });
+  var df = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+  function monthName(m) { return mfl.format(new Date(m.since)); }
+  function monthShort(m) { return mf.format(new Date(m.since)); }
+  function lastDay(m) { return df.format(new Date(new Date(m.until).getTime() - 864e5)); }
+  function sum(rows, k) {
+    var have = rows.filter(function (r) { return typeof r[k] === "number"; });
+    return have.length ? have.reduce(function (a, r) { return a + r[k]; }, 0) : null;
+  }
+  function avg(rows, k) {
+    var have = rows.filter(function (r) { return typeof r[k] === "number"; });
+    return have.length ? Math.round(have.reduce(function (a, r) { return a + r[k]; }, 0) / have.length) : null;
+  }
+  function kpiRow(cur, before, vsText, uniqueLabel, sub) {
     var k = el("div", "kpis six");
-    $("week-label").textContent += " \u00b7 " + fmt(last.posts) + (last.posts === 1 ? " post" : " posts") + " (floor 2)";
-    var follows = (typeof last.follows === "number") ? (last.follows - (last.unfollows || 0)) : delta(last.followers, prev && prev.followers);
+    var follows = (typeof cur.follows === "number") ? (cur.follows - (cur.unfollows || 0)) : null;
     [
-      ["Reach", last.reach, prev && prev.reach],
-      ["Views", last.views, prev && prev.views],
-      ["Accounts engaged", last.accounts_engaged, prev && prev.accounts_engaged],
-      ["Profile visits", last.profile_views, prev && prev.profile_views],
-      ["Website taps", last.website_clicks, prev && prev.website_clicks],
-      ["Net follows", follows, null, typeof last.follows === "number" ? ("+" + fmt(last.follows) + " / −" + fmt(last.unfollows)) : null]
+      [uniqueLabel ? uniqueLabel("Reach") : "Reach", cur.reach, before && before.reach],
+      ["Views", cur.views, before && before.views],
+      [uniqueLabel ? uniqueLabel("Accounts engaged") : "Accounts engaged", cur.accounts_engaged, before && before.accounts_engaged],
+      ["Profile visits", cur.profile_views, before && before.profile_views],
+      ["Website taps", cur.website_clicks, before && before.website_clicks],
+      ["Net follows", follows, null, typeof cur.follows === "number" ? ("+" + fmt(cur.follows) + " / −" + fmt(cur.unfollows)) : null]
     ].forEach(function (r) {
       var c = el("div", "kpi");
       c.appendChild(el("div", "label", r[0]));
@@ -400,24 +421,92 @@ td .new { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; colo
       c.appendChild(el("div", "value num", r[0] === "Net follows" && typeof v === "number" && v > 0 ? "+" + fmt(v) : fmt(v)));
       var dlt = delta(r[1], r[2]), line = r[3] || "";
       var dn = el("div", "delta num");
-      if (dlt !== null) {
-        dn.textContent = (dlt > 0 ? "+" : dlt < 0 ? "−" : "±") + fmt(Math.abs(dlt)) + " vs week before" + (line ? " · " + line : "");
+      if (dlt !== null && vsText) {
+        dn.textContent = (dlt > 0 ? "+" : dlt < 0 ? "−" : "±") + fmt(Math.abs(dlt)) + " " + vsText + (line ? " · " + line : "");
         if (dlt > 0) dn.classList.add("up"); else if (dlt < 0) dn.classList.add("down");
-      } else dn.textContent = line || (prev ? "—" : "First week pulled");
+      } else dn.textContent = line || (sub ? sub(r[0]) : "—");
       c.appendChild(dn); k.appendChild(c);
     });
-    $("week-body").appendChild(k);
-    if (D.errors && D.errors.length) {
-      var p = el("p", "note"); p.textContent = "Instagram didn't give: " + D.errors.map(function (e) { return e.what; }).join(", ") + ".";
-      $("week-body").appendChild(p);
-    }
-    if (weeks.length > 1) {
-      barChart($("trend"), "trend-reach", "Reach by week", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.reach }; }));
-      var pullDays = {}; weeks.forEach(function (w) { pullDays[String(w.pulled_at).slice(0, 10)] = 1; });
-      // followers is a snapshot at pull time, so a trend only means something across pulls on different days
-      if (Object.keys(pullDays).length > 1) barChart($("trend"), "trend-followers", "Followers at each pull", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.followers }; }), true);
-    }
+    return k;
   }
+  function noMonths() {
+    $("week-body").appendChild(empty("No monthly numbers yet",
+      "On the Mac, run `~/Code/BWR-IG/ig.sh months`, then rebuild this page (`ig.sh dashboard`)."));
+  }
+  var VIEWS = {
+    week: function () {
+      $("week-title").textContent = "The week";
+      if (!last) {
+        $("week-body").appendChild(empty("No stats pulled yet",
+          "On the Mac, run `~/Code/BWR-IG/ig.sh pull`, then the weekly manager run rebuilds this page."));
+        return;
+      }
+      $("week-label").textContent = weekRange(last) + " · " + last.week + " \u00b7 " + fmt(last.posts) +
+        (last.posts === 1 ? " post" : " posts") + " (floor 2)";
+      var cur = Object.assign({}, last);
+      if (typeof cur.follows !== "number") cur.follows = null;
+      $("week-body").appendChild(kpiRow(cur, prev, prev ? "vs week before" : null));
+      if (!prev) $("week-body").lastChild.querySelectorAll(".delta").forEach(function (d) { if (d.textContent === "—") d.textContent = "First week pulled"; });
+      if (D.errors && D.errors.length) {
+        var p = el("p", "note"); p.textContent = "Instagram didn't give: " + D.errors.map(function (e) { return e.what; }).join(", ") + ".";
+        $("week-body").appendChild(p);
+      }
+      if (weeks.length > 1) {
+        barChart($("trend"), "trend-reach", "Reach by week", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.reach }; }));
+        var pullDays = {}; weeks.forEach(function (w) { pullDays[String(w.pulled_at).slice(0, 10)] = 1; });
+        // followers is a snapshot at pull time, so a trend only means something across pulls on different days
+        if (Object.keys(pullDays).length > 1) barChart($("trend"), "trend-followers", "Followers at each pull", weeks.map(function (w) { return { label: w.week.slice(-3), full: weekRange(w), v: w.followers }; }), true);
+      }
+    },
+    month: function () {
+      $("week-title").textContent = "The month";
+      if (!MONTHS.length) return noMonths();
+      var cur = MONTHS[MONTHS.length - 1], before = MONTHS[MONTHS.length - 2];
+      $("week-label").textContent = monthName(cur) + (cur.partial ? " so far (through " + lastDay(cur) + ")" : "") +
+        (typeof cur.posts === "number" ? " \u00b7 " + fmt(cur.posts) + (cur.posts === 1 ? " post" : " posts") : "");
+      $("week-body").appendChild(kpiRow(cur, before, before ? "vs " + (before.partial ? "" : "all of ") + monthShort(before) : null));
+      var notes = [];
+      if (cur.partial) notes.push("This month isn't over, so it's compared with a whole month.");
+      if (cur.reach_note) notes.push("Reach and accounts engaged for " + monthShort(cur) + " cover " + cur.reach_note + " of it: Instagram counts unique people over at most 30 days.");
+      if (notes.length) $("week-body").appendChild(el("p", "note", notes.join(" ")));
+      if (MONTHS.length > 1) {
+        barChart($("trend"), "trend-reach", "Reach by month", MONTHS.map(function (m) { return { label: monthShort(m), full: monthName(m) + (m.partial ? " so far" : ""), v: m.reach }; }));
+        barChart($("trend"), "trend-views", "Views by month", MONTHS.map(function (m) { return { label: monthShort(m), full: monthName(m) + (m.partial ? " so far" : ""), v: m.views }; }));
+      }
+    },
+    year: function () {
+      $("week-title").textContent = "The year";
+      if (!MONTHS.length) return noMonths();
+      var first = MONTHS[0], cur = MONTHS[MONTHS.length - 1];
+      var tot = { views: sum(MONTHS, "views"), profile_views: sum(MONTHS, "profile_views"), website_clicks: sum(MONTHS, "website_clicks"),
+        follows: sum(MONTHS, "follows"), unfollows: sum(MONTHS, "unfollows"), reach: avg(MONTHS, "reach"), accounts_engaged: avg(MONTHS, "accounts_engaged") };
+      var posts = sum(MONTHS, "posts");
+      $("week-label").textContent = monthShort(first) + " " + new Date(first.since).getUTCFullYear() + "–" + lastDay(cur) + " " +
+        new Date(cur.since).getUTCFullYear() + " \u00b7 " + MONTHS.length + " months" + (posts !== null ? " \u00b7 " + fmt(posts) + " posts" : "");
+      $("week-body").appendChild(kpiRow(tot, null, null, function (l) { return l + ", a typical month"; },
+        function (l) { return /typical/.test(l) ? "Average of " + MONTHS.length + " months" : "Total, " + MONTHS.length + " months"; }));
+      $("week-body").appendChild(el("p", "note", "Views, visits, taps and follows are totals for the period. Reach and accounts engaged count each person once, so a year can't be added up from months: those two show the average month." +
+        (cur.partial ? " " + monthShort(cur) + " is counted to date." : "")));
+      barChart($("trend"), "trend-reach", "Reach by month", MONTHS.map(function (m) { return { label: monthShort(m), full: monthName(m) + (m.partial ? " so far" : ""), v: m.reach }; }));
+      barChart($("trend"), "trend-follows", "Net follows by month", MONTHS.map(function (m) {
+        return { label: monthShort(m), full: monthName(m) + (m.partial ? " so far" : ""), v: typeof m.follows === "number" ? m.follows - (m.unfollows || 0) : null }; }));
+    }
+  };
+  function showPeriod(kind) {
+    if (!VIEWS[kind]) kind = "week";
+    $("week-body").textContent = ""; $("trend").textContent = ""; $("week-label").textContent = "";
+    VIEWS[kind]();
+    $("period").value = kind;
+    try { localStorage.setItem("bwr-dash-period", kind); } catch (e) {}
+  }
+  (function () {
+    var sel = $("period"), saved = null;
+    try { saved = localStorage.getItem("bwr-dash-period"); } catch (e) {}
+    // the section heading folds the section; the dropdown shouldn't
+    ["click", "keydown"].forEach(function (ev) { sel.addEventListener(ev, function (e) { e.stopPropagation(); }); });
+    sel.addEventListener("change", function () { showPeriod(sel.value); });
+    showPeriod(saved || "week");
+  })();
 
   // single-series column chart, last bar in the accent; tooltip on hover/tap
   function barChart(host, id, title, rows, fromMin) {
