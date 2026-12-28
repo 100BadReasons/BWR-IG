@@ -40,6 +40,14 @@ def cmd_pull(cfg, args):
         print(f"  ! {e['what']}: {e['error']}")
 
 
+def cmd_months(cfg, args):
+    report = insights.pull_months(Graph(cfg), count=args.count)
+    path = insights.write_months(report, cfg.manager_dir)
+    print(f"{len(report['months'])} months, {len(report['errors'])} errors -> {path}")
+    for e in report["errors"]:
+        print(f"  ! {e['what']}: {e['error']}")
+
+
 def cmd_stories(cfg, args):
     saved = insights.capture_stories(Graph(cfg), cfg.manager_dir, min_interval_s=args.min_interval)
     if saved is None:
@@ -129,6 +137,8 @@ def main(argv=None):
     sub.add_parser("whoami", help="check the token: account name and follower count")
     pull = sub.add_parser("pull", help="pull a week's insights into IG/Manager/Reports/raw/")
     pull.add_argument("--week", help="ISO week like 2026-W48 (default: last week)")
+    mo = sub.add_parser("months", help="pull account totals by calendar month, for the dashboard's month and year views")
+    mo.add_argument("--count", type=int, default=12, help="how many months back, this one included (default 12)")
     st = sub.add_parser("stories", help="save the numbers of stories that are up now (they vanish after 24 h)")
     st.add_argument("--min-interval", type=int, default=0, metavar="SECONDS",
                     help="skip if the last capture is more recent than this")
@@ -157,7 +167,7 @@ def main(argv=None):
 
         return comment_check.main(args.comment, reply=args.reply)
     cfg = Config()
-    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "stories": cmd_stories, "grid": cmd_grid, "audit": cmd_audit,
+    handler = {"whoami": cmd_whoami, "pull": cmd_pull, "months": cmd_months, "stories": cmd_stories, "grid": cmd_grid, "audit": cmd_audit,
                "dashboard": cmd_dashboard,
                "limit": cmd_limit, "queue": cmd_queue,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]
