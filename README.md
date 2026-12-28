@@ -90,7 +90,13 @@ print the token.
 - `approve` only works when typed by a person in a real terminal. It refuses inside Claude.
 - It records a fingerprint of the files, caption, time and collaborators. If any of them changes
   afterwards, the post won't go up until you approve it again.
-- After posting, `result.json` holds the link (or the error). A failed post is never retried on its own.
+- After posting, `result.json` holds the link, or the error with the step it failed at (`failed_step`) and
+  Instagram's full answer (`error_body`).
+- If Instagram refuses a video upload, the publisher tries twice more in the same run, 30 and 90 seconds later.
+  Each try uses a new container and nothing has been published yet, so it can't post twice. The refused tries
+  are listed in `upload_failures`.
+- Any other failure, or a third refused upload, stays failed until Kendall decides. If the result says
+  `maybe_live`, the publish call was already sent: check the account first.
 
 ### Stories
 

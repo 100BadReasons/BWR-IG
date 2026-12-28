@@ -44,7 +44,8 @@ class Http:
         except urllib.error.HTTPError as e:
             return e.code, e.read()
 
-    def request(self, method, url, params=None, data=None, headers=None, raw_body=None):
+    def request(self, method, url, params=None, data=None, headers=None, raw_body=None, retries=None):
+        retries = self.retries if retries is None else retries
         if params:
             url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params)
         body = raw_body
@@ -56,12 +57,12 @@ class Http:
             try:
                 status, payload = self.send(method, url, body, headers)
             except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
-                if attempt < self.retries:
+                if attempt < retries:
                     attempt += 1
                     self.sleep(2 * attempt)
                     continue
                 raise ApiError(redact(f"Network error calling {url.split('?')[0]}: {e}", self.secrets))
-            if status >= 500 and attempt < self.retries:
+            if status >= 500 and attempt < retries:
                 attempt += 1
                 self.sleep(2 * attempt)
                 continue
@@ -71,7 +72,9 @@ class Http:
                 parsed = {"raw": payload.decode(errors="replace")[:500]}
             if status >= 400 or (isinstance(parsed, dict) and "error" in parsed):
                 err = parsed.get("error", {}) if isinstance(parsed, dict) else {}
-                msg = err.get("error_user_msg") or err.get("message") or f"HTTP {status}"
+                debug = parsed.get("debug_info") if isinstance(parsed, dict) else None  # the video upload host's shape
+                debug = debug if isinstance(debug, dict) else {}
+                msg = err.get("error_user_msg") or err.get("message") or debug.get("message") or f"HTTP {status}"
                 raise ApiError(
                     redact(f"{msg} (HTTP {status}, code {err.get('code')}, subcode {err.get('error_subcode')})", self.secrets),
                     status=status, code=err.get("code"), subcode=err.get("error_subcode"),

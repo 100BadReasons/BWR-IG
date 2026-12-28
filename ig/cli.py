@@ -121,6 +121,8 @@ def cmd_publish_due(cfg, args):
                                 keep_hosted=cfg.get("SHOPIFY_KEEP_FILES") == "1")
         res = it.result() or {}
         print(f"{it.id}: {outcome} {res.get('permalink') or res.get('error') or ''}".rstrip())
+        if outcome == "failed" and res.get("maybe_live"):
+            print("  It may already be live. Check the account before trying again.")
 
 
 def main(argv=None):
