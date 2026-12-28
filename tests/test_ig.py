@@ -222,7 +222,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(up[3]["Authorization"], f"OAuth {TOKEN}")
         self.assertEqual(up[2], b"jpegbytes0")
 
-    def _flaky_upload(self, fails, answer):
+    def _flaky_upload(self, fails, answer, refused_status="ERROR"):
         """Rules: each new container gets its own id, and the first `fails` uploads get `answer`."""
         n = {"containers": 0, "uploads": 0}
 
@@ -238,8 +238,13 @@ class QueueTest(unittest.TestCase):
                 return answer
             return 200, {"success": True}
 
+        def status(m, u, d):  # a refused container ends in `refused_status`; the one that got the video finishes
+            number = int(u.split("/c")[1].split("?")[0])
+            return 200, {"status_code": refused_status if number <= fails else "FINISHED"}
+
         return n, [(lambda m, u, d: m == "POST" and u.endswith("/1784/media"), container),
-                   (lambda m, u, d: "rupload" in u, upload)]
+                   (lambda m, u, d: "rupload" in u, upload),
+                   (lambda m, u, d: "/c" in u and "fields=status" in u, status)]
 
     REFUSED = (400, {"debug_info": {"retriable": False, "type": "ProcessingFailedError",
                                     "message": f"Request processing failed {TOKEN}"}})
@@ -258,6 +263,28 @@ class QueueTest(unittest.TestCase):
                 self.assertEqual(len(sent), 1)
                 self.assertIn(b"creation_id=c3", sent[0])
                 self.assertEqual([f["container_id"] for f in it.result()["upload_failures"]], ["c1", "c2"])
+
+    def test_stuck_container_is_left_for_a_new_one(self):
+        it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")
+        approve(it)
+        n, rules = self._flaky_upload(1, self.REFUSED, refused_status="IN_PROGRESS")
+        g, http = self._graph(extra=rules)
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: None, at=at), "published")
+        self.assertEqual(n, {"containers": 2, "uploads": 2})
+
+    def test_upload_error_with_the_video_received_publishes_that_container(self):
+        it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")
+        approve(it)
+        n, rules = self._flaky_upload(99, self.REFUSED, refused_status="FINISHED")
+        g, http = self._graph(extra=rules)
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: None, at=at), "published")
+        self.assertEqual(n, {"containers": 1, "uploads": 1})
+        sent = [c[2] for c in http.calls if c[1].endswith("media_publish")]
+        self.assertEqual(len(sent), 1)
+        self.assertIn(b"creation_id=c1", sent[0])
+        self.assertTrue(it.result()["upload_failures"][0]["video_arrived_anyway"])
 
     def test_upload_refused_every_time_fails_with_instagrams_answer(self):
         it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")

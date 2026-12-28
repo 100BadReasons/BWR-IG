@@ -92,10 +92,10 @@ print the token.
   afterwards, the post won't go up until you approve it again.
 - After posting, `result.json` holds the link, or the error with the step it failed at (`failed_step`) and
   Instagram's full answer (`error_body`).
-- If Instagram refuses a video upload, the publisher tries twice more in the same run, 30 and 90 seconds later.
-  Each try uses a new container and nothing has been published yet, so it can't post twice. The refused tries
-  are listed in `upload_failures`.
-- Any other failure, or a third refused upload, stays failed until Kendall decides. If the result says
+- If a video upload reports an error, the publisher waits up to 3 minutes to see whether Instagram got the video
+  anyway, and carries on if it did. If not, it tries again in a new container, up to twice. Nothing has been
+  published at that point, so it can't post twice. These tries are listed in `upload_failures`.
+- Any other failure, or a third failed upload, stays failed until Kendall decides. If the result says
   `maybe_live`, the publish call was already sent: check the account first.
 
 ### Stories

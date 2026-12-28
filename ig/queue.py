@@ -332,11 +332,12 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
 
 
 def _upload(item, graph, make_container):
-    """Upload the item's video, keeping a record of every refused try in result.json."""
+    """Upload the item's video, keeping a record of every try that reported an error in result.json."""
     failures = []
 
-    def failed(container, e):
+    def failed(container, e, arrived):
         failures.append({"container_id": container, "error": str(e), "error_body": e.body,
+                         "video_arrived_anyway": arrived,
                          "at": now_utc().isoformat(timespec="seconds")})
         item.write_result(upload_failures=failures)
 

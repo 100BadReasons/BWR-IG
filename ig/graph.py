@@ -16,6 +16,9 @@ FETCH_FAILED = 2207052
 FETCH_RETRY_WAITS = (15, 30, 60)
 # A video upload Instagram refuses or drops is tried again after these waits, each time in a new container.
 UPLOAD_RETRY_WAITS = (30, 90)
+# An upload can report an error although Instagram got the whole video (seen 2026-12-28), so give the
+# container this long to finish before giving up on it.
+UPLOAD_CHECK_S = 180
 
 # Metrics tried per media type. Unsupported ones are dropped one by one, not fatal.
 MEDIA_METRICS = {
@@ -217,7 +220,8 @@ class Graph:
         return res
 
     def upload_in_new_container(self, make_container, path, on_container=None, on_failure=None):
-        """Create a container and upload the video into it, starting over in a new one if the upload fails.
+        """Create a container and upload the video into it. If the upload reports an error, first check whether
+        the video arrived anyway; only if it didn't, start over in a new container.
 
         This can't post twice: a container shows up on the account only after `publish_container`, which is
         never called here, and the abandoned ones expire unseen after 24 hours.
@@ -230,11 +234,21 @@ class Graph:
                 self.upload_video(uri, path)
                 return container
             except ApiError as e:
+                arrived = self._arrived(container)
                 if on_failure:
-                    on_failure(container, e)
+                    on_failure(container, e, arrived)
+                if arrived:
+                    return container
                 if wait is None:
                     raise
                 self.sleep(wait)
+
+    def _arrived(self, container_id):
+        """Did the video get there despite the upload error? Never raises: "can't tell" counts as no."""
+        try:
+            return self.wait_until_ready(container_id, timeout_s=UPLOAD_CHECK_S) == "FINISHED"
+        except ApiError:
+            return False
 
     def wait_until_ready(self, container_id, timeout_s=600, every_s=5):
         waited = 0
