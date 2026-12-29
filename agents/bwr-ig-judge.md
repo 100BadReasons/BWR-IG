@@ -46,7 +46,7 @@ Give each one WORKING, WEAK, or CAN'T TELL, with the number behind it.
 | Making | Is enough being made? | `posts_per_week`, `weeks_floor_met`, `longest_gap_days`, `runway` |
 | Brand gate | Does it catch things, and is it worth its cost? | `no_brand_qa`, `review_notes`, `placeholder_captions`; compare what it cut with how those posts did |
 | Approval | Do posts wait on the owner, or on the brief? | `runway.not_approved`, `approval_lead_hours`, `open_holds` |
-| Publishing | Did what was approved go up, as approved, on time? | `not_published`, `hours_late`, `upload_retries` |
+| Publishing | Did what was approved go up, as approved, on time? | `not_published`, `hours_late`, `failed_attempts` (the step each earlier try stopped at), `upload_retries` |
 | Reach | Are new people seeing it? | `views`, `reach_by_week`, `formats`, each post's `multiple` and sends; for Reels, `avg_watch_s` and `skip_rate` (the share of views that left in the first 3 seconds, so how well the hook works; Meta calls it an estimate, a percentage, and `null` means Meta didn't give it. Reels from before October 2025 show rates too low to be real, so leave them out) |
 | Profile | Do visitors follow? | `follows_per_100_profile_visits`, `net_follows` |
 | Store | Do taps turn into sessions and orders? | `website_clicks`, `store_sessions`, `store_orders` |
