@@ -93,7 +93,8 @@ def read_queue(queue_dir, now):
             "problems": problems, "review": d.get("review") or "", "caption": d.get("caption") or "",
             "approved_at": approved_at, "published_at": res.get("published_at"),
             "permalink": res.get("permalink"), "error": res.get("error") if state == "failed" else None,
-            "upload_retries": len(res.get("upload_failures") or []),
+            # a failed run that was tried again later is kept beside result.json as result.failed-<time>.json
+            "upload_retries": len(res.get("upload_failures") or []) + len(list(it.folder.glob("result.failed*.json"))),
         })
     return rows
 

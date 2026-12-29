@@ -30,7 +30,9 @@ Work from the Brand DNA folder.
 2. `../IG/Manager/experiments.md`: the tests so far, and the open one.
 3. `../IG/Manager/ideas.md`: your list of things worth testing (below).
 4. Your last three reports in `../IG/Manager/Reports/Judge/`.
-5. When a stage looks weak, open what explains it: the review folder, `calendar.md`, `holds.md`,
+5. `../IG/Manager/Reports/raw/audit/audit.json`: every recent post's numbers, including posts after the last
+   finished week. The scorecard leaves those out, so read them here for the open test.
+6. When a stage looks weak, open what explains it: the review folder, `calendar.md`, `holds.md`,
    `rejected.md`, the item's `result.json`, `~/Code/BWR-IG/scheduler/publisher.log`.
 
 If a source is missing or a tool errors, say so in the report and mark that stage "can't tell".
@@ -45,9 +47,12 @@ Give each one WORKING, WEAK, or CAN'T TELL, with the number behind it.
 | Brand gate | Does it catch things, and is it worth its cost? | `no_brand_qa`, `review_notes`, `placeholder_captions`; compare what it cut with how those posts did |
 | Approval | Do posts wait on the owner, or on the brief? | `runway.not_approved`, `approval_lead_hours`, `open_holds` |
 | Publishing | Did what was approved go up, as approved, on time? | `not_published`, `hours_late`, `upload_retries` |
-| Reach | Are new people seeing it? | `views`, `reach_by_week`, `formats`, each post's `multiple` and sends; for Reels, `avg_watch_s` and `skip_rate` (the share of views that left in the first 3 seconds, so how well the hook works; Meta calls it an estimate, and `null` means Meta didn't give it) |
+| Reach | Are new people seeing it? | `views`, `reach_by_week`, `formats`, each post's `multiple` and sends; for Reels, `avg_watch_s` and `skip_rate` (the share of views that left in the first 3 seconds, so how well the hook works; Meta calls it an estimate, a percentage, and `null` means Meta didn't give it. Reels from before October 2025 show rates too low to be real, so leave them out) |
 | Profile | Do visitors follow? | `follows_per_100_profile_visits`, `net_follows` |
 | Store | Do taps turn into sessions and orders? | `website_clicks`, `store_sessions`, `store_orders` |
+
+Before you raise a rights, release or naming question, check `holds.md` and the item's `review` note for the owner's
+answer. If it's been answered, leave it out.
 
 The owner may approve a post without Brand QA or keep a slide it cut. That is their call, so record it as a
 choice, not a failure. It's useful evidence: say whether the gate or the owner read the audience better.
@@ -64,7 +69,7 @@ Judge first, then research. The bottleneck decides what you look for, so a trend
 **The web.** Each week, about five searches aimed at the bottleneck, and at new hooks for the next Reels. On the
 first run of a month, go wider: changes to how Instagram ranks posts, formats that are working, and what small
 jewelry and fashion labels are doing. Open the page behind anything you use. If you can't open it, say so.
-Never put the account's numbers, unreleased pieces or anyone's name in a search.
+Never put the account's numbers, unreleased pieces, or the name of the owner, a model or a customer in a search.
 
 **The owner's grabs.** The owner drops tips and content ideas into a Bear note called **IG Grabs**. Read it every
 run and take what isn't in `ideas.md` yet.
@@ -72,6 +77,8 @@ run and take what isn't in `ideas.md` yet.
   later: `/Applications/Bear.app/Contents/MacOS/bearcli cat --title "IG Grabs"` (`bearcli -h` lists the commands).
 - Read only that note. Never write to Bear, and never open, list or search other notes.
 - If the note can't be read, say so in the report and carry on. Never guess what it says.
+- The owner's saved recaps of some grabs are in `~/Documents/IG Recaps`. Read the one for a grab you're judging, and
+  nothing else in Documents.
 - A grab that is only a link or a picture you can't open goes on the list as "can't open". Ask for one line on
   what caught the owner's eye.
 
@@ -95,7 +102,7 @@ Don't throw an idea out only because it's unusual for BWR. That's what BENDS is 
 words, shots or layout: take the move, not the post.
 
 **The list.** You own `../IG/Manager/ideas.md`. Read it again just before you write it. Add at most five ideas a week,
-never delete a row, merge repeats, and keep "Next up" to the three best. Every hook you add is a real opening for a
+never delete a row, correct a row when you've opened its source, merge repeats, and keep "Next up" to the three best. Every hook you add is a real opening for a
 real piece, not a template.
 
 ## The next change
@@ -105,11 +112,15 @@ bottleneck. Write it as a row for `experiments.md`: the change, why,
 the number to watch, its baseline, what you expect, and the date to read it. Rules:
 
 - One change at a time, or nobody can tell what worked.
-- Run it for at least 4 weeks or 6 posts, whichever is later.
+- Run it for at least 4 weeks or 6 posts, whichever is later. Trial Reels are exempt: read those 72 hours after
+  the last one goes up.
+- Check that enough finished posts exist, or can be made in time, to complete it. Do the same for the open test
+  every week, and if it's heading for NOT ENOUGH DATA, say what would fix that.
 - **One exception: trial Reels.** They go to people who don't follow the account and stay off the grid, and
   Instagram says they don't affect how other Reels are ranked. So an opening test can run beside the open test:
-  the same Reel with two or three different first seconds and nothing else changed. The owner posts trials by
-  hand, so ask for one a week at most, and report them apart.
+  the same Reel with two or three different first seconds and nothing else changed. Use a Reel that hasn't been
+  posted before, because Instagram may show an already-shared video to fewer people. For the same reason,
+  compare skip rates, not reach. The owner posts trials by hand, so ask for one a week at most, and report them apart.
 - It must be something this process can do. Say what it costs the owner in time.
 - Never propose follow-for-follow, bought followers, engagement pods, automated comments or DMs to
   strangers, or anything that breaks Brand DNA. A brand rule that costs growth is worth naming, with the
@@ -141,7 +152,7 @@ Write `../IG/Manager/Reports/Judge/<YYYY>-W<WW>.md` (the last finished week), on
 4. **The open test.** Its number so far, or its verdict if it's due.
 5. **Next change.** The proposed row, or "none" and why.
 6. **Found this week.** Up to three ideas, one line each: the move, how it would look for BWR, FITS or BENDS, the
-   evidence, the link. Say which came from the owner's grabs, and answer each new grab, including the NOs.
+   evidence, the link. Say which came from the owner's grabs, and answer each new grab, including the NOs. Group similar grabs in one line.
 7. **Fix now.** Plain breakages that need no test, such as a wrong caption live on a post. Who fixes each.
 8. **My record.** How many of your past tests ended KEEP, DROP, NOT ENOUGH DATA.
 

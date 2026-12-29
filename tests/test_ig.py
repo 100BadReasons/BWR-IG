@@ -834,6 +834,7 @@ class ScorecardTest(unittest.TestCase):
         self.item("a", "2026-12-09T19:00:00-05:00", caption="[no caption yet]", review="no Brand QA run", result=live,
                   approved="2026-12-08T00:00:00+00:00")
         self.item("b", "2026-12-15T19:00:00-05:00", result={"status": "failed", "error": "HTTP 400"})
+        (self.mgr / "Queue" / "a" / "result.failed-20261209.json").write_text("{}")
         self.item("c", "2027-01-02T19:00:00-05:00", approved="2026-12-28T00:00:00+00:00")
         self.item("d", "2027-01-05T19:00:00-05:00")
         before = {p: p.read_bytes() for p in (self.mgr / "Queue").rglob("*.json")}
@@ -841,6 +842,7 @@ class ScorecardTest(unittest.TestCase):
         self.assertEqual((p["queued_posts_due"], p["queued_posts_published"]), (2, 1))
         self.assertEqual(p["not_published"][0]["error"], "HTTP 400")
         self.assertEqual(p["hours_late"], {"a": 0.5})
+        self.assertEqual(p["upload_retries"], {"a": 1})
         self.assertEqual(p["approval_lead_hours"], {"a": 48.0})
         self.assertEqual(p["no_brand_qa"], ["a"])
         self.assertEqual(p["placeholder_captions"][0]["id"], "a")
