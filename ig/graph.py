@@ -30,7 +30,14 @@ MEDIA_METRICS = {
 }
 
 
+# The share of a Reel's views that left in the first 3 seconds: how well the opening works. Meta calls it an
+# estimate still in development, so it's asked for on its own and can't take the other numbers down with it.
+SKIP_RATE = "reels_skip_rate"
+
+
 class Graph:
+    skip_rate_ok = True
+
     def __init__(self, config, http=None, sleep=time.sleep):
         self.cfg = config
         self.http = http or Http(secrets=config.secrets())
@@ -82,6 +89,19 @@ class Graph:
         return out
 
     def media_insights(self, media):
+        result, unsupported = self._media_insights(media)
+        if media.get("media_product_type") == "REELS":
+            if self.skip_rate_ok:
+                try:
+                    result.update(_values(self.get(f"{media['id']}/insights", metric=SKIP_RATE)))
+                except ApiError as e:
+                    if e.code == 100:  # this API version or account doesn't have it: don't ask for every Reel
+                        self.skip_rate_ok = False
+            if SKIP_RATE not in result:
+                unsupported.append(SKIP_RATE)
+        return result, unsupported
+
+    def _media_insights(self, media):
         product = media.get("media_product_type") or "FEED"
         wanted = list(MEDIA_METRICS.get(product, MEDIA_METRICS["FEED"]))
         result, unsupported = {}, []

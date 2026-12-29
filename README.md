@@ -181,6 +181,9 @@ story numbers.
   makes no API calls and gives no opinions. It saves `Reports/raw/scorecard/<week>.json`.
 - `bwr-ig-judge` reads it and writes one page to `Reports/Judge/<week>.md`.
 - Tests live in `IG/Manager/experiments.md`, one open at a time. Nothing starts without your yes.
+- It also researches growth and hooks on the web, and reads your **IG Grabs** note in Bear (that note only, and it
+  never writes to Bear). Each idea is checked for whether it works for jewelry and whether it fits the brand, then
+  kept in `IG/Manager/ideas.md`. Ideas that bend a brand rule are kept and marked, for you to decide.
 
 ## Not built yet
 

@@ -161,7 +161,7 @@ def assemble(weeks, audit, store, queue_rows, holds, now):
     now_w, before_w = _window(this, weeks, store), _window(before, weeks, store)
     followers = next((w["followers"] for w in reversed(weeks) if w.get("followers") is not None), None)
     keep = ("timestamp", "type", "caption", "permalink", "reach", "multiple", "shares", "saved", "likes",
-            "comments", "settling")
+            "comments", "avg_watch_s", "skip_rate", "settling")
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "window": {"since": since.isoformat(), "until": until.isoformat(), "timezone": "UTC"},

@@ -14,7 +14,7 @@ Run from the Brand DNA folder (that's where the skills are).
 
 | What | Where |
 |---|---|
-| Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `experiments.md`, `Reports/`, `Approvals/`, `Queue/` |
+| Manager files | `../IG/Manager/`: `brand_context.md`, `holds.md`, `calendar.md`, `posted.md`, `experiments.md`, `ideas.md`, `Reports/`, `Approvals/`, `Queue/` |
 | Instagram tools | `~/Code/BWR-IG/ig.sh` (`pull`, `stories`, `grid`, `audit`, `queue`, `limit`, `whoami`, `dashboard`, `scorecard`). The token lives in `~/Code/BWR-IG/.env`: never open or print it. |
 | Batches | `Instagram/Posts/<YYYY-MM-DD>/<NN Post name>/`, each with its README (posting order, HOLD column) |
 | Stories | `Instagram/Stories/<Monday YYYY-MM-DD>/<N Slug>/` (`story.jpg` or `story.mp4`, `story_text.txt`), README per week |
@@ -51,12 +51,16 @@ How well the process itself is working, and the one change to test next.
 1. Refresh the numbers: `ig.sh audit`, and `ig.sh pull` too if the report step didn't just run it.
 2. Hand `bwr-ig-judge` the week and nothing else. Don't summarise how the week went or defend a choice:
    it reads the files itself. It writes `../IG/Manager/Reports/Judge/<YYYY>-W<WW>.md`.
-3. Put its verdict, its proposed test and its "fix now" list in the brief as it wrote them, including the
+3. Put its verdict, its proposed test, what it found and its "fix now" list in the brief as it wrote them, including the
    findings about you. If you disagree, add one line saying why. Don't edit its report.
 4. **A proposed test starts only on the owner's yes.** Then add the row to "Open" in `experiments.md` with
    today's date and the judge's baseline, and plan the calendar around it. On a no, add it to "Turned down"
    in the owner's words, so it isn't proposed again.
-5. While a test is open, keep the rest of the process steady. When the judge gives its verdict, move the
+5. **Ideas.** The judge keeps `ideas.md` from the web and the owner's "IG Grabs" note in Bear. When you plan or
+   brief a post, look at "Next up" for its hook. A FITS idea can go straight into a draft, unless it would muddy
+   the open test. A BENDS idea needs the owner's yes first. When the owner reacts to an idea, put their words
+   in its row.
+6. While a test is open, keep the rest of the process steady. When the judge gives its verdict, move the
    row to "Finished". KEEP makes it the normal way of working: propose the edit to the calendar or the
    agent file, and make it once the owner agrees.
 
@@ -185,7 +189,7 @@ a phone.
    the frame, the time and the approve line. Remind the owner to open the frame before approving:
    what's in the picture is all that goes up.
 4. **The judge.** Three lines at most: the bottleneck, the test it proposes (yes or no?) or the open test's
-   number so far, and anything to fix now.
+   number so far, anything to fix now. Then up to three ideas it found, one line each.
 5. **Last week.** Three lines from the report: posts shipped against the floor, the best post by
    saves + shares, sessions and orders from Instagram.
 

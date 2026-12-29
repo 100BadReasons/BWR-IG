@@ -163,6 +163,7 @@ def collect_posts(weeks):
                 "follows": _num(met.get("follows")),
                 "save_rate": m.get("save_rate"), "share_rate": m.get("share_rate"),
                 "avg_watch_s": round(watch / 1000, 1) if watch is not None else None,
+                "skip_rate": _num(met.get("reels_skip_rate")),
                 "pulled_at": w.get("pulled_at"),
             }
             prev = by_id.get(m["id"])
@@ -457,6 +458,7 @@ def build_audit(raw, posts, now):
     if src and src.get("media"):
         for m in src["media"]:
             met = m.get("metrics") or {}
+            watch = _num(met.get("ig_reels_avg_watch_time"))
             rows.append({
                 "id": m.get("id"), "timestamp": m.get("timestamp"), "permalink": m.get("permalink"),
                 "type": "REELS" if m.get("media_product_type") == "REELS" else m.get("media_type"),
@@ -465,6 +467,8 @@ def build_audit(raw, posts, now):
                 "likes": _num(met.get("likes")), "comments": _num(met.get("comments")),
                 "saved": _num(met.get("saved")), "shares": _num(met.get("shares")),
                 "follows": _num(met.get("follows")),
+                "avg_watch_s": round(watch / 1000, 1) if watch is not None else None,
+                "skip_rate": _num(met.get("reels_skip_rate")),
             })
         pulled_at, source = src.get("pulled_at"), "audit"
     else:

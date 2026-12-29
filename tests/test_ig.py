@@ -104,6 +104,31 @@ class InsightsTest(unittest.TestCase):
         self.assertTrue(path.name == "2026-W48.json" and path.exists())
 
 
+class SkipRateTest(unittest.TestCase):
+    REEL = {"id": "r1", "media_product_type": "REELS"}
+
+    def graph(self, skip):
+        def resp(m, url, d):
+            if "reels_skip_rate" in url:
+                return skip
+            return 200, {"data": [{"name": "reach", "values": [{"value": 300}]}]}
+        http = FakeHttp([(lambda m, u, d: "/insights" in u, resp)])
+        return Graph(cfg(tempfile.mkdtemp()), http=http), http
+
+    def test_reels_get_a_skip_rate_and_photos_are_not_asked(self):
+        g, http = self.graph((200, {"data": [{"name": "reels_skip_rate", "values": [{"value": 61.5}]}]}))
+        self.assertEqual(g.media_insights(self.REEL)[0], {"reach": 300, "reels_skip_rate": 61.5})
+        g.media_insights({"id": "p1", "media_product_type": "FEED"})
+        self.assertEqual(sum("reels_skip_rate" in c[1] for c in http.calls), 1)
+
+    def test_no_skip_rate_keeps_the_other_numbers_and_stops_asking(self):
+        g, http = self.graph((400, {"error": {"message": "unsupported", "code": 100}}))
+        for _ in range(3):
+            metrics, unsupported = g.media_insights(self.REEL)
+            self.assertEqual((metrics, unsupported), ({"reach": 300}, ["reels_skip_rate"]))
+        self.assertEqual(sum("reels_skip_rate" in c[1] for c in http.calls), 1)
+
+
 class MonthsTest(unittest.TestCase):
     def test_months_chunk_long_windows_and_keep_reach_honest(self):
         import urllib.parse
