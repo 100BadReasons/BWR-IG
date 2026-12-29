@@ -1,7 +1,7 @@
 # BWR-IG
 
 Agents and tools that run the Bad Without Reason Instagram (@badwithoutreason): one manager playbook,
-a comment drafter, four subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
+a comment drafter, five subagents, and `ig.sh`, which reads Instagram stats and posts what you approve.
 **Nothing goes up unless you approved that exact post in Terminal, and agents never clear a HOLD.**
 
 ## What's here
@@ -14,6 +14,7 @@ a comment drafter, four subagents, and `ig.sh`, which reads Instagram stats and 
 | `agents/bwr-ig-stories.md` | Drafts 3 to 5 stories a week from what exists: bench and BTS frames, "DM for customs", drop teasers, UGC reposts (once the Tagged tab is sorted). |
 | `agents/bwr-ig-brand-qa.md` | The gate. Runs `bwr-visual-review` on a batch or a week of stories and returns PASS / FIX / CUT per post. |
 | `agents/bwr-ig-analytics.md` | Weekly report: what went up, what it did, and what Instagram sent to the Shopify store. Read-only. |
+| `agents/bwr-ig-judge.md` | Judges the process itself: scores each stage from making to store, names the one bottleneck, proposes one change to test, and checks whether the last one worked. It proposes; you decide. |
 | `workspace/` | Starter copies of the manager's working files. `install.sh` puts them in `IG/Manager/`. |
 | `ig/`, `ig.sh` | The Instagram tools (Python standard library only, nothing to install). |
 | `scheduler/` | The publisher that runs every 10 minutes on the Mac. |
@@ -47,7 +48,7 @@ That's where the skills these agents depend on live (`bwr-voice`, `bwr-visual-re
 ```
 
 The script:
-- links the three agents and the manager skill into `Brand DNA/.claude/`, so edits here show up there;
+- links the agents and skills into `Brand DNA/.claude/`, so edits here show up there;
 - copies `workspace/` into `IG/Manager/` without overwriting anything already there.
 
 Run it again after pulling changes. It's safe to repeat.
@@ -56,7 +57,7 @@ Run it again after pulling changes. It's safe to repeat.
 
 | When | What |
 |---|---|
-| Monday | `/bwr-ig-manager weekly`: the analytics report, the open holds, what's ready to post |
+| Monday | `/bwr-ig-manager weekly`: the analytics report, the judge's verdict, the open holds, what's ready to post |
 | Mid-week | `/bwr-ig-manager build <batch>`: content builds, Brand QA reviews, `bwr-voice` writes captions |
 | Mid-week | `/bwr-ig-manager stories`: next week's stories, through Brand QA |
 | Thursday | The manager queues the ready posts and stories and writes one approval brief to `IG/Manager/Approvals/`. |
@@ -170,6 +171,16 @@ holds, and the approve line to copy).
 
 After pulling this change, run `./scheduler/install-scheduler.sh` once so the scheduler also saves
 story numbers.
+
+## The judge
+
+`/bwr-ig-manager judge` (also part of `weekly`) answers "is this working, and what would make it grow faster?"
+
+- `ig.sh scorecard` compares the last four finished weeks with the four before, from files already on the
+  Mac: posts against the floor, gaps, approvals, failures, reach by format, follows, store sessions. It
+  makes no API calls and gives no opinions. It saves `Reports/raw/scorecard/<week>.json`.
+- `bwr-ig-judge` reads it and writes one page to `Reports/Judge/<week>.md`.
+- Tests live in `IG/Manager/experiments.md`, one open at a time. Nothing starts without your yes.
 
 ## Not built yet
 

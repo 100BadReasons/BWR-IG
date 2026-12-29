@@ -17,6 +17,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 import socket
 import sys
 from pathlib import Path
@@ -28,6 +29,11 @@ VIDEO = (".mp4", ".mov")
 PHOTO = (".jpg", ".jpeg")
 STORY_SIZE = (1080, 1920)
 MAX_LATE = dt.timedelta(hours=6)  # a post more than this late (Mac asleep) waits for a new time
+
+
+def is_placeholder(caption):
+    """True for a stand-in like "[no caption yet]". An empty caption is a choice, and "[925]" inside one is fine."""
+    return bool(re.fullmatch(r"\s*\[[^\]]*\]\s*", caption or ""))
 
 
 def now_utc():
@@ -135,6 +141,8 @@ class Item:
             problems.append("caption missing (an empty string is allowed for no caption)")
         elif len(d["caption"]) > 2200:
             problems.append("caption is over Instagram's 2,200 characters")
+        elif is_placeholder(d["caption"]) and (self.result() or {}).get("status") != "published":
+            problems.append(f'caption is a placeholder: {d["caption"].strip()} (use "" for no caption)')
         try:
             parse_time(d.get("publish_at", ""))
         except (ValueError, TypeError) as e:

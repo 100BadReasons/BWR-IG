@@ -716,6 +716,109 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(a["posts"][0]["multiple"], 1.0)
 
 
+class ScorecardTest(unittest.TestCase):
+    NOW = dt.datetime(2026, 12, 29, 12, tzinfo=dt.timezone.utc)  # Tuesday of W53
+
+    def setUp(self):
+        self.mgr = Path(tempfile.mkdtemp())
+        self.raw = self.mgr / "Reports" / "raw"
+        (self.raw / "audit").mkdir(parents=True)
+
+    def week(self, n, posts=1, follows=5, unfollows=2, **insights):
+        start = dt.datetime.fromisocalendar(2026, n, 1).replace(tzinfo=dt.timezone.utc)
+        ai = {"reach": 100, "views": 1000, "profile_views": 50, "website_clicks": 4,
+              "follows_and_unfollows_split": {"FOLLOWER": follows, "NON_FOLLOWER": unfollows}, **insights}
+        (self.raw / f"2026-W{n}.json").write_text(json.dumps({
+            "week": f"2026-W{n}", "since": start.isoformat(), "until": (start + dt.timedelta(days=7)).isoformat(),
+            "account": {"followers_count": 900 + n}, "account_insights": ai, "media": [{}] * posts, "errors": []}))
+
+    def item(self, name, when, caption="Skull Rose.", review="Instagram/Reviews/x", result=None, approved=None):
+        folder = self.mgr / "Queue" / name
+        folder.mkdir(parents=True)
+        f = self.mgr / f"{name}.jpg"
+        f.write_bytes(b"x")
+        (folder / "item.json").write_text(json.dumps({"format": "IMAGE", "files": [str(f)], "caption": caption,
+                                                      "publish_at": when, "review": review}))
+        if result:
+            (folder / "result.json").write_text(json.dumps(result))
+        it = queue.Item(folder)
+        if approved:
+            it.approval_path.write_text(json.dumps({"fingerprint": it.fingerprint(), "approved_at": approved}))
+        return it
+
+    def build(self):
+        from ig import scorecard
+        return scorecard.build(self.mgr, now=self.NOW)
+
+    def test_compares_two_four_week_windows(self):
+        for n in range(45, 54):  # W53 isn't over: it must not count
+            self.week(n, posts=0 if n < 49 else 2 if n == 51 else 1)
+        c = self.build()
+        now, before = c["growth"]["now"], c["growth"]["before"]
+        self.assertEqual(now["weeks"], ["2026-W49", "2026-W50", "2026-W51", "2026-W52"])
+        self.assertEqual(before["weeks"][0], "2026-W45")
+        self.assertTrue(c["comparable"])
+        self.assertEqual((now["posts"], before["posts"]), (5, 0))
+        self.assertEqual((now["net_follows"], c["net_follows_per_week"]), (12, 3.0))
+        self.assertEqual(now["follows_per_100_profile_visits"], 10.0)
+        self.assertEqual(c["process"]["weeks_floor_met"], 1)
+        self.assertEqual(c["followers"], 952)
+
+    def test_missing_weeks_are_named_and_unknown_is_not_zero(self):
+        self.week(52)
+        c = self.build()
+        self.assertFalse(c["comparable"])
+        self.assertEqual(c["growth"]["now"]["missing_weeks"], ["2026-W49", "2026-W50", "2026-W51"])
+        self.assertIsNone(c["growth"]["before"]["posts"])
+        self.assertIsNone(c["net_follows_per_week"])
+        self.assertIsNone(c["growth"]["now"]["store_orders"])
+
+    def test_formats_and_gaps_use_only_posts_in_the_window(self):
+        def m(i, when, kind, reach, shares=0):
+            return {"id": str(i), "timestamp": when, "media_product_type": kind, "media_type": "IMAGE",
+                    "caption_first_line": "x", "metrics": {"reach": reach, "shares": shares, "saved": 0}}
+        (self.raw / "audit" / "audit.json").write_text(json.dumps({"pulled_at": "2026-12-29", "media": [
+            m(1, "2026-12-10T00:00:00+0000", "REELS", 300, 3), m(2, "2026-12-17T00:00:00+0000", "REELS", 380),
+            m(3, "2026-12-20T00:00:00+0000", "FEED", 80), m(4, "2026-12-28T15:00:00+0000", "REELS", 999)]}))
+        c = self.build()
+        self.assertEqual([(f["type"], f["posts"], f["median_reach"], f["sends"]) for f in c["formats"]],
+                         [("IMAGE", 1, 80, 0), ("REELS", 2, 340, 3)])
+        self.assertEqual(c["process"]["longest_gap_days"], 10.0)  # window opens Nov 30, first post Dec 10
+
+    def test_process_facts_from_the_queue(self):
+        live = {"status": "published", "published_at": "2026-12-10T00:30:00+0000", "permalink": "https://x"}
+        self.item("a", "2026-12-09T19:00:00-05:00", caption="[no caption yet]", review="no Brand QA run", result=live,
+                  approved="2026-12-08T00:00:00+00:00")
+        self.item("b", "2026-12-15T19:00:00-05:00", result={"status": "failed", "error": "HTTP 400"})
+        self.item("c", "2027-01-02T19:00:00-05:00", approved="2026-12-28T00:00:00+00:00")
+        self.item("d", "2027-01-05T19:00:00-05:00")
+        before = {p: p.read_bytes() for p in (self.mgr / "Queue").rglob("*.json")}
+        p = self.build()["process"]
+        self.assertEqual((p["queued_posts_due"], p["queued_posts_published"]), (2, 1))
+        self.assertEqual(p["not_published"][0]["error"], "HTTP 400")
+        self.assertEqual(p["hours_late"], {"a": 0.5})
+        self.assertEqual(p["approval_lead_hours"], {"a": 48.0})
+        self.assertEqual(p["no_brand_qa"], ["a"])
+        self.assertEqual(p["placeholder_captions"][0]["id"], "a")
+        self.assertEqual(p["runway"]["approved"], ["c"])
+        self.assertEqual(p["runway"]["not_approved"], [{"id": "d", "state": "waiting for approval"}])
+        self.assertEqual(before, {p: p.read_bytes() for p in (self.mgr / "Queue").rglob("*.json")})
+
+    def test_placeholder_caption_cant_be_queued_but_empty_and_925_can(self):
+        for i, (caption, ok) in enumerate((("[no caption yet]", False), ("", True),
+                                           ("Skull Rose Ring in [925] Sterling Silver", True))):
+            it = self.item(f"p{i}", "2027-01-02T19:00:00-05:00", caption=caption)
+            self.assertEqual(it.validate() == [], ok, caption)
+        it.data["caption"] = "[no caption yet]"
+        it.write_result(status="published")
+        self.assertEqual(it.validate(), [])  # already live: the dashboard shouldn't call it invalid
+
+    def test_write_names_the_file_after_the_last_finished_week(self):
+        from ig import scorecard
+        path, _ = scorecard.write(self.mgr, now=self.NOW)
+        self.assertEqual(path, self.raw / "scorecard" / "2026-W52.json")
+
+
 class GridTest(unittest.TestCase):
     def test_save_grid_downloads_covers_once_and_dashboard_reads_it(self):
         from ig import dashboard
