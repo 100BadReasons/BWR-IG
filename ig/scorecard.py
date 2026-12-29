@@ -74,6 +74,17 @@ def _formats(posts):
     return out
 
 
+def _failed_attempts(folder):
+    """The step each earlier failed run stopped at. A run tried again later is kept as result.failed-<time>.json."""
+    steps = []
+    for path in sorted(folder.glob("result.failed*.json")):
+        try:
+            steps.append(json.loads(path.read_text()).get("failed_step") or "unknown")
+        except (OSError, ValueError, AttributeError):
+            steps.append("unknown")
+    return steps
+
+
 def read_queue(queue_dir, now):
     """One plain row per queue item. Reads approvals; never writes one."""
     rows = []
@@ -94,6 +105,7 @@ def read_queue(queue_dir, now):
             "approved_at": approved_at, "published_at": res.get("published_at"),
             "permalink": res.get("permalink"), "error": res.get("error") if state == "failed" else None,
             "upload_retries": len(res.get("upload_failures") or []),
+            "failed_attempts": _failed_attempts(it.folder),
         })
     return rows
 
@@ -128,6 +140,7 @@ def _process(queue_rows, posts, now_window, since, until, now):
                           if r["state"] != "published"],
         "hours_late": {r["id"]: _hours(r["published_at"], r["publish_at"]) for r in out if r["published_at"]},
         "upload_retries": {r["id"]: r["upload_retries"] for r in due if r["upload_retries"]},
+        "failed_attempts": {r["id"]: r["failed_attempts"] for r in due if r["failed_attempts"]},
         "approval_lead_hours": {r["id"]: _hours(r["publish_at"], r["approved_at"]) for r in due if r["approved_at"]},
         "no_brand_qa": [r["id"] for r in out if not r["review"] or "no brand qa" in r["review"].lower()],
         "review_notes": {r["id"]: r["review"] for r in out},
