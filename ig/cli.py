@@ -1,6 +1,6 @@
 """`./ig.sh <command>`: the BWR Instagram tools.
 
-Read-only:   whoami, pull, stories, grid, limit, queue list, queue check, dashboard
+Read-only:   whoami, pull, stories, grid, limit, queue list, queue check, dashboard, scorecard
 Kendall only (needs a real terminal): approve, revoke
 Publisher:   publish-due (run by the scheduler; posts only approved, unchanged, due items)
 Offline:     comment-check (checks a drafted comment's text; touches nothing)
@@ -81,6 +81,18 @@ def cmd_dashboard(cfg, args):
           f"{len(data['built'])} built -> {path} ({size:.1f} MB)")
 
 
+def cmd_scorecard(cfg, args):
+    from . import scorecard
+
+    path, card = scorecard.write(cfg.manager_dir)
+    now, p = card["growth"]["now"], card["process"]
+    print(f"Scorecard {now['weeks'][0]} to {now['weeks'][-1]}: {now['posts']} posts, floor met "
+          f"{p['weeks_floor_met']} of {p['weeks_counted']} weeks, net follows {now['net_follows']} -> {path}")
+    missing = card["growth"]["before"]["missing_weeks"] + now["missing_weeks"]
+    if missing:
+        print(f"  ! not pulled yet, so the two windows can't be compared: {', '.join(missing)}")
+
+
 def cmd_limit(cfg, args):
     print(json.dumps(Graph(cfg).publishing_limit(), indent=2))
 
@@ -151,6 +163,7 @@ def main(argv=None):
     db = sub.add_parser("dashboard", help="build the dashboard page from local files (no API calls)")
     db.add_argument("--out", help="where to write the page (default: IG/Manager/Dashboard/index.html)")
     db.add_argument("--posts", help="the Brand DNA Instagram/Posts folder (default: next to IG/Manager)")
+    sub.add_parser("scorecard", help="how the process did over the last 4 weeks, for the judge (no API calls)")
     sub.add_parser("limit", help="publishing quota used in the last 24 h")
     q = sub.add_parser("queue", help="list the publish queue")
     q.add_argument("action", nargs="?", choices=["list", "check"], default="list")
@@ -170,7 +183,7 @@ def main(argv=None):
         return comment_check.main(args.comment, reply=args.reply)
     cfg = Config()
     handler = {"whoami": cmd_whoami, "pull": cmd_pull, "months": cmd_months, "stories": cmd_stories, "grid": cmd_grid, "audit": cmd_audit,
-               "dashboard": cmd_dashboard,
+               "dashboard": cmd_dashboard, "scorecard": cmd_scorecard,
                "limit": cmd_limit, "queue": cmd_queue,
                "approve": cmd_approve, "revoke": cmd_revoke, "publish-due": cmd_publish_due}[args.cmd]
     try:
