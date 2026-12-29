@@ -263,6 +263,7 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
         return "failed"
     d, fmt = item.data, item.data["format"]
     host = None
+    step = "prepare"
     item.write_result(status="publishing", started_at=now_utc().isoformat(timespec="seconds"))
     try:
         limit = graph.publishing_limit()
@@ -271,14 +272,12 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
             raise ApiError(f"Publishing limit reached ({limit.get('quota_usage')}/{quota} in 24 h)")
         collab = d.get("collaborators") or None
         if fmt == "STORIES" and item.is_video:
-            container, uri = graph.story_container_resumable()
-            item.write_result(container_id=container)
-            graph.upload_video(uri, str(item.files()[0]))
+            step = "upload"
+            container = _upload(item, graph, graph.story_container_resumable)
         elif fmt == "REELS":
-            container, uri = graph.reel_container_resumable(d["caption"], thumb_offset_ms=d.get("thumb_offset_ms"),
-                                                            collaborators=collab)
-            item.write_result(container_id=container)
-            graph.upload_video(uri, str(item.files()[0]))
+            step = "upload"
+            container = _upload(item, graph, lambda: graph.reel_container_resumable(
+                d["caption"], thumb_offset_ms=d.get("thumb_offset_ms"), collaborators=collab))
         else:
             urls = d.get("media_urls") or {}
             resolved = []
@@ -301,11 +300,19 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
                     graph.wait_until_ready(c)
                 container = graph.carousel_container(children, d["caption"], collaborators=collab)
             item.write_result(container_id=container)
+        step = "processing"
         graph.wait_until_ready(container)
+        step = "publish"
         media_id = graph.publish_container(container)
+        step = "link"
         info = graph.permalink(media_id)
     except (ApiError, OSError, SystemExit) as e:
-        item.write_result(status="failed", error=str(e), failed_at=now_utc().isoformat(timespec="seconds"))
+        failure = {"error": str(e), "failed_step": step, "failed_at": now_utc().isoformat(timespec="seconds")}
+        if getattr(e, "body", None):
+            failure["error_body"] = e.body  # Instagram's full answer, already redacted
+        if step in ("publish", "link"):
+            failure["maybe_live"] = True  # the publish call was sent: look at the account before any retry
+        item.write_result(status="failed", **failure)
         if host is not None and keep_hosted is False:  # don't leave this run's slides in Shopify Files
             try:
                 item.write_result(hosted_files_deleted=host.cleanup())
@@ -322,6 +329,20 @@ def publish(item, graph, host_factory, posted_log=None, at=None, keep_hosted=Fal
         except (ApiError, OSError) as e:
             item.write_result(cleanup_error=str(e))
     return "published"
+
+
+def _upload(item, graph, make_container):
+    """Upload the item's video, keeping a record of every try that reported an error in result.json."""
+    failures = []
+
+    def failed(container, e, arrived):
+        failures.append({"container_id": container, "error": str(e), "error_body": e.body,
+                         "video_arrived_anyway": arrived,
+                         "at": now_utc().isoformat(timespec="seconds")})
+        item.write_result(upload_failures=failures)
+
+    return graph.upload_in_new_container(make_container, str(item.files()[0]),
+                                         on_container=lambda c: item.write_result(container_id=c), on_failure=failed)
 
 
 def _log_posted(path, item, permalink):

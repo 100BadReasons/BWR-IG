@@ -140,6 +140,7 @@ The publisher logs its own posts: it writes `Queue/<id>/result.json` (status, li
 row to `posted.md`. On `weekly`, read every `result.json`:
 - `published`: mark it posted in the batch README and `calendar.md`.
 - `failed`: put its error at the top of the brief. Don't re-queue it yourself; the owner decides.
+  If it says `maybe_live`, tell the owner to check the account before trying again.
 
 When the owner posts something by hand and tells you, add the `posted.md` row yourself (date, post, format,
 folder, the caption as posted, the link). Never guess the date: ask.

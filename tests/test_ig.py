@@ -261,6 +261,97 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(up[3]["Authorization"], f"OAuth {TOKEN}")
         self.assertEqual(up[2], b"jpegbytes0")
 
+    def _flaky_upload(self, fails, answer, refused_status="ERROR"):
+        """Rules: each new container gets its own id, and the first `fails` uploads get `answer`."""
+        n = {"containers": 0, "uploads": 0}
+
+        def container(m, u, d):
+            n["containers"] += 1
+            return 200, {"id": f"c{n['containers']}", "uri": f"https://rupload.facebook.com/c{n['containers']}"}
+
+        def upload(m, u, d):
+            n["uploads"] += 1
+            if n["uploads"] <= fails:
+                if isinstance(answer, Exception):
+                    raise answer
+                return answer
+            return 200, {"success": True}
+
+        def status(m, u, d):  # a refused container ends in `refused_status`; the one that got the video finishes
+            number = int(u.split("/c")[1].split("?")[0])
+            return 200, {"status_code": refused_status if number <= fails else "FINISHED"}
+
+        return n, [(lambda m, u, d: m == "POST" and u.endswith("/1784/media"), container),
+                   (lambda m, u, d: "rupload" in u, upload),
+                   (lambda m, u, d: "/c" in u and "fields=status" in u, status)]
+
+    REFUSED = (400, {"debug_info": {"retriable": False, "type": "ProcessingFailedError",
+                                    "message": f"Request processing failed {TOKEN}"}})
+
+    def test_refused_upload_starts_over_in_a_new_container_and_posts_once(self):
+        for answer in (self.REFUSED, ConnectionResetError("reset"), (503, {})):
+            with self.subTest(answer=str(answer)[:20]), tempfile.TemporaryDirectory() as tmp:
+                it = make_item(Path(tmp), fmt="REELS", n=1, ext=".mp4")
+                approve(it)
+                n, rules = self._flaky_upload(2, answer)
+                g, http = self._graph(extra=rules)
+                at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+                self.assertEqual(queue.publish(it, g, lambda: None, at=at), "published")
+                self.assertEqual(n, {"containers": 3, "uploads": 3})  # never resent into a used container
+                sent = [c[2] for c in http.calls if c[1].endswith("media_publish")]
+                self.assertEqual(len(sent), 1)
+                self.assertIn(b"creation_id=c3", sent[0])
+                self.assertEqual([f["container_id"] for f in it.result()["upload_failures"]], ["c1", "c2"])
+
+    def test_stuck_container_is_left_for_a_new_one(self):
+        it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")
+        approve(it)
+        n, rules = self._flaky_upload(1, self.REFUSED, refused_status="IN_PROGRESS")
+        g, http = self._graph(extra=rules)
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: None, at=at), "published")
+        self.assertEqual(n, {"containers": 2, "uploads": 2})
+
+    def test_upload_error_with_the_video_received_publishes_that_container(self):
+        it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")
+        approve(it)
+        n, rules = self._flaky_upload(99, self.REFUSED, refused_status="FINISHED")
+        g, http = self._graph(extra=rules)
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: None, at=at), "published")
+        self.assertEqual(n, {"containers": 1, "uploads": 1})
+        sent = [c[2] for c in http.calls if c[1].endswith("media_publish")]
+        self.assertEqual(len(sent), 1)
+        self.assertIn(b"creation_id=c1", sent[0])
+        self.assertTrue(it.result()["upload_failures"][0]["video_arrived_anyway"])
+
+    def test_upload_refused_every_time_fails_with_instagrams_answer(self):
+        it = make_item(self.tmp, fmt="REELS", n=1, ext=".mp4")
+        approve(it)
+        n, rules = self._flaky_upload(99, self.REFUSED)
+        g, http = self._graph(extra=rules)
+        at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+        self.assertEqual(queue.publish(it, g, lambda: None, at=at), "failed")
+        res = it.result()
+        self.assertEqual((n["uploads"], res["failed_step"]), (3, "upload"))
+        self.assertIn("Request processing failed", res["error"])
+        self.assertIn("ProcessingFailedError", res["error_body"])
+        self.assertNotIn("maybe_live", res)
+        self.assertNotIn(TOKEN, json.dumps(res))
+        self.assertFalse(any(c[1].endswith("media_publish") for c in http.calls))
+
+    def test_failure_after_the_publish_call_says_it_may_be_live(self):
+        for step, match in (("publish", lambda m, u, d: u.endswith("/media_publish")),
+                            ("link", lambda m, u, d: "/media9?" in u)):
+            with self.subTest(step=step), tempfile.TemporaryDirectory() as tmp:
+                it = make_item(Path(tmp), fmt="REELS", n=1, ext=".mp4")
+                approve(it)
+                g, http = self._graph(extra=[(match, (400, {"error": {"message": "no", "code": 1}}))])
+                at = dt.datetime(2026, 12, 2, 1, tzinfo=dt.timezone.utc)
+                self.assertEqual(queue.publish(it, g, lambda: None, at=at), "failed")
+                self.assertEqual((it.result()["failed_step"], it.result()["maybe_live"]), (step, True))
+                self.assertEqual(len([c for c in http.calls if c[1].endswith("media_publish")]), 1)
+
     def test_failure_is_recorded_not_retried(self):
         it = make_item(self.tmp)
         approve(it)

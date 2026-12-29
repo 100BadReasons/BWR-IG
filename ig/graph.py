@@ -3,16 +3,22 @@
 Publishing functions here do the API steps only. Whether a post is allowed to go up is decided in
 queue.py (human approval + fingerprint), never here.
 """
+import json
 import os
 import time
 
-from .http import ApiError, Http
+from .http import ApiError, Http, redact
 
 GRAPH = "https://graph.facebook.com"
 # "The media could not be fetched from this URI": Instagram's crawler sometimes can't read a URL that
 # was made public seconds earlier (a fresh Shopify Files upload). It clears on its own, so wait and retry.
 FETCH_FAILED = 2207052
 FETCH_RETRY_WAITS = (15, 30, 60)
+# A video upload Instagram refuses or drops is tried again after these waits, each time in a new container.
+UPLOAD_RETRY_WAITS = (30, 90)
+# An upload can report an error although Instagram got the whole video (seen 2026-12-28), so give the
+# container this long to finish before giving up on it.
+UPLOAD_CHECK_S = 180
 
 # Metrics tried per media type. Unsupported ones are dropped one by one, not fatal.
 MEDIA_METRICS = {
@@ -207,10 +213,42 @@ class Graph:
         with open(path, "rb") as f:
             body = f.read()
         headers = {"Authorization": f"OAuth {self.cfg.token}", "offset": "0", "file_size": str(size)}
-        res = self.http.request("POST", upload_uri, raw_body=body, headers=headers)
+        # No low-level retry: resending from offset 0 to a half-filled upload is refused. See upload_in_new_container.
+        res = self.http.request("POST", upload_uri, raw_body=body, headers=headers, retries=0)
         if not res.get("success", True):
-            raise ApiError(f"Video upload was not accepted: {res}")
+            raise ApiError(f"Video upload was not accepted: {res}", body=redact(json.dumps(res)[:1000], self.cfg.secrets()))
         return res
+
+    def upload_in_new_container(self, make_container, path, on_container=None, on_failure=None):
+        """Create a container and upload the video into it. If the upload reports an error, first check whether
+        the video arrived anyway; only if it didn't, start over in a new container.
+
+        This can't post twice: a container shows up on the account only after `publish_container`, which is
+        never called here, and the abandoned ones expire unseen after 24 hours.
+        """
+        for wait in UPLOAD_RETRY_WAITS + (None,):
+            container, uri = make_container()
+            if on_container:
+                on_container(container)
+            try:
+                self.upload_video(uri, path)
+                return container
+            except ApiError as e:
+                arrived = self._arrived(container)
+                if on_failure:
+                    on_failure(container, e, arrived)
+                if arrived:
+                    return container
+                if wait is None:
+                    raise
+                self.sleep(wait)
+
+    def _arrived(self, container_id):
+        """Did the video get there despite the upload error? Never raises: "can't tell" counts as no."""
+        try:
+            return self.wait_until_ready(container_id, timeout_s=UPLOAD_CHECK_S) == "FINISHED"
+        except ApiError:
+            return False
 
     def wait_until_ready(self, container_id, timeout_s=600, every_s=5):
         waited = 0
