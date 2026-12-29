@@ -26,9 +26,12 @@ def _weeks_ending(monday, n):
     return out
 
 
-def _total(rows, key):
-    vals = [r[key] for r in rows if r.get(key) is not None]
-    return sum(vals) if vals else None
+def _total(rows, key, expected=None):
+    """The sum, or None if any row lacks the number: a partial sum would read as a real drop."""
+    vals = [r.get(key) for r in rows]
+    if not vals or None in vals or (expected is not None and len(vals) != expected):
+        return None
+    return sum(vals)
 
 
 def _per100(a, b):
@@ -36,11 +39,17 @@ def _per100(a, b):
 
 
 def _window(labels, weeks, store):
-    by = {w["week"]: w for w in weeks}
+    by = {}
+    for w in weeks:
+        # a pull whose media list failed saves an empty list: that's an unknown count, not zero posts
+        failed = any(e.get("what") == "media list" for e in w.get("errors") or [])
+        by[w["week"]] = {**w, "posts": None} if failed else w
     rows = [by[label] for label, _ in labels if label in by]
     out = {"weeks": [label for label, _ in labels],
            "missing_weeks": [label for label, _ in labels if label not in by]}
-    out.update({k: _total(rows, k) for k in ADD_UP})
+    out["incomplete"] = {k: gaps for k in ADD_UP + ("reach",)
+                         if (gaps := [r["week"] for r in rows if r.get(k) is None])}
+    out.update({k: _total(rows, k, WINDOW) for k in ADD_UP})
     known = out["follows"] is not None and out["unfollows"] is not None
     out["net_follows"] = out["follows"] - out["unfollows"] if known else None
     out["posts_per_week"] = {r["week"]: r.get("posts") for r in rows}
@@ -52,7 +61,7 @@ def _window(labels, weeks, store):
     shop = [r for r in (store or {}).get("weekly") or [] if r.get("week_start") in mondays]
     out["store_weeks_known"] = len(shop)
     for k in ("sessions", "orders", "revenue"):
-        out["store_" + k] = _total(shop, k)
+        out["store_" + k] = _total(shop, k, WINDOW)
     return out
 
 
@@ -107,10 +116,10 @@ def _process(queue_rows, posts, now_window, since, until, now):
     ahead = [r for r in grid if (t := _when(r["publish_at"])) and now <= t < horizon and r["state"] != "published"]
     # gaps run from the window's start to its end, so a silent start or finish counts
     marks = [since] + sorted(p["at"] for p in posts) + [until]
-    counts = now_window["posts_per_week"]
+    counts = {w: n for w, n in now_window["posts_per_week"].items() if n is not None}
     return {
         "floor": FLOOR,
-        "weeks_floor_met": sum(1 for n in counts.values() if (n or 0) >= FLOOR),
+        "weeks_floor_met": sum(1 for n in counts.values() if n >= FLOOR),
         "weeks_counted": len(counts),
         "longest_gap_days": round(max((b - a).total_seconds() for a, b in zip(marks, marks[1:])) / 86400, 1),
         "queued_posts_due": len(due),
@@ -156,10 +165,10 @@ def assemble(weeks, audit, store, queue_rows, holds, now):
     return {
         "generated_at": now.isoformat(timespec="seconds"),
         "window": {"since": since.isoformat(), "until": until.isoformat(), "timezone": "UTC"},
-        "comparable": not (now_w["missing_weeks"] or before_w["missing_weeks"]),
+        "comparable": not any(w["missing_weeks"] or w["incomplete"] for w in (now_w, before_w)),
         "followers": followers,
         "net_follows_per_week": round(now_w["net_follows"] / WINDOW, 1)
-        if now_w["net_follows"] is not None and not now_w["missing_weeks"] else None,
+        if now_w["net_follows"] is not None else None,
         "growth": {"now": now_w, "before": before_w},
         "median_reach_all_posts": audit.get("median_reach"),
         "formats": _formats(recent),

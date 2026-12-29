@@ -726,7 +726,7 @@ class ScorecardTest(unittest.TestCase):
 
     def week(self, n, posts=1, follows=5, unfollows=2, **insights):
         start = dt.datetime.fromisocalendar(2026, n, 1).replace(tzinfo=dt.timezone.utc)
-        ai = {"reach": 100, "views": 1000, "profile_views": 50, "website_clicks": 4,
+        ai = {"reach": 100, "views": 1000, "profile_views": 50, "website_clicks": 4, "total_interactions": 9,
               "follows_and_unfollows_split": {"FOLLOWER": follows, "NON_FOLLOWER": unfollows}, **insights}
         (self.raw / f"2026-W{n}.json").write_text(json.dumps({
             "week": f"2026-W{n}", "since": start.isoformat(), "until": (start + dt.timedelta(days=7)).isoformat(),
@@ -772,6 +772,25 @@ class ScorecardTest(unittest.TestCase):
         self.assertIsNone(c["growth"]["before"]["posts"])
         self.assertIsNone(c["net_follows_per_week"])
         self.assertIsNone(c["growth"]["now"]["store_orders"])
+
+    def test_a_failed_pull_makes_the_total_unknown_not_smaller(self):
+        for n in range(45, 53):
+            self.week(n, posts=2, **({"views": None} if n == 50 else {}))
+        p = self.raw / "2026-W51.json"
+        p.write_text(json.dumps({**json.loads(p.read_text()), "media": [],
+                                 "errors": [{"what": "media list", "error": "timeout"}]}))
+        (self.raw / "shopify.json").write_text(json.dumps({"weekly": [
+            {"week_start": d, "sessions": 5, "orders": 0, "revenue": 0}
+            for d in ("2026-11-30", "2026-12-07", "2026-12-14", "2026-12-21")]}))
+        c = self.build()
+        now = c["growth"]["now"]
+        self.assertEqual(now["incomplete"], {"posts": ["2026-W51"], "views": ["2026-W50"]})
+        self.assertIsNone(now["posts"])
+        self.assertIsNone(now["views"])
+        self.assertEqual(now["net_follows"], 12)  # complete numbers still count
+        self.assertFalse(c["comparable"])
+        self.assertEqual((c["process"]["weeks_floor_met"], c["process"]["weeks_counted"]), (3, 3))
+        self.assertEqual((now["store_sessions"], now["store_orders"]), (20, 0))
 
     def test_formats_and_gaps_use_only_posts_in_the_window(self):
         def m(i, when, kind, reach, shares=0):

@@ -22,8 +22,9 @@ Work from the Brand DNA folder.
 1. Run `~/Code/BWR-IG/ig.sh scorecard`. It makes no API calls. It writes
    `../IG/Manager/Reports/raw/scorecard/<YYYY-Www>.json`: the last four finished weeks against the four
    before. Read that file. Every number you quote comes from it or from a file you name.
-   - If it lists `missing_weeks`, run `~/Code/BWR-IG/ig.sh pull --week <YYYY-Www>` for each, then run it again.
-     Until `comparable` is true, don't compare the two windows.
+   - If it lists `missing_weeks`, or weeks under `incomplete` (a number Instagram didn't return that week), run
+     `~/Code/BWR-IG/ig.sh pull --week <YYYY-Www>` for each, then run it again. If `comparable` is still
+     false, compare only the numbers that are complete in both windows, and say which aren't.
    - `null` means unknown, never zero. Weeks are UTC, Monday to Sunday.
    - `reach_by_week` counts people once per week, so never add the weeks into one number of people.
 2. `../IG/Manager/experiments.md`: the tests so far, and the open one.
